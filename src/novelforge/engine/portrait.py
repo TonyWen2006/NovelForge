@@ -130,7 +130,9 @@ def select_notes(book, ledger, plan):
         review.extend(f"[{ref}] {para[:100]}" for ref, para in refs.items())
         if stable and len(cues) < 3 and note["cue"] not in cues:
             cues.append(note["cue"])
-    return review, cues
+    from .reference import guidance
+    external, tips = guidance(book, ledger.active_style_profile, scenes)
+    return review + external, list(dict.fromkeys(cues + tips))[:3]
 
 
 def review_brief(book, ledger, plan, draft):

@@ -29,7 +29,7 @@ from .schemas.state import ChapterPlan
 from .engine.ledger import upsert_chapter_plan
 from .engine.patcher import PatchOp, apply_patches_in_memory
 from .engine.planner import select_branch_option
-from .engine import portrait
+from .engine import portrait, reference
 from .schemas.canon import CanonRule
 
 WEB_STUDIO_HTML = Path(__file__).resolve().parent / "web" / "studio.html"
@@ -171,6 +171,10 @@ def make_studio_handler(projects_root: Path) -> type[BaseHTTPRequestHandler]:
                 if len(parts) == 4 and parts[0] == "api" and parts[1] == "projects":
                     proj_dir = _resolve_project_dir(projects_root, parts[2])
                     action = parts[3]
+
+                    if action == "reference":
+                        self._send_json(HTTPStatus.OK, {"ok": True, **reference.request(proj_dir, body)})
+                        return
 
                     if action == "portrait":
                         ledger = load_ledger(proj_dir)

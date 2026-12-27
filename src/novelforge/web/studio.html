@@ -195,6 +195,32 @@
             <span class="muted">（已定稿章节自动只读锁定；点击未写章节一键组装 Gemini 网页端 Prompt）</span>
           </div>
           <div id="chapterList"></div>
+          <details class="card" ontoggle="if(this.open && !refState) referenceAction('list')">
+            <summary>参考书 · 分批分析与写法汇总</summary>
+            <p class="muted">选择有权使用的 UTF-8 小说 TXT。按独立的“第X章”标题分章，首章前文字不参与。正文分批保存在本地，复制任务时会包含本批原文。</p>
+            <input type="file" id="refFile" accept=".txt,text/plain" aria-label="参考书 TXT">
+            <button onclick="referenceAction('import')">导入或续做</button>
+            <button class="ghost" onclick="referenceAction('list')">刷新书目</button>
+            <p id="refActive"></p>
+            <select id="refBooks" aria-label="参考书"></select>
+            <button onclick="referenceAction('open')">打开进度</button>
+            <div id="refPanel" hidden>
+              <p id="refProgress"></p>
+              <input id="refBatch" type="number" min="1" aria-label="批次">
+              <button class="ghost" onclick="referenceAction('jump')">跳转</button>
+              <button class="ghost" onclick="referenceAction('open')">下一未完成批次</button>
+              <details><summary>本批分析任务与原文编号</summary>
+                <pre id="refPrompt"></pre></details>
+              <button onclick="copyText('refPrompt')">复制本批分析任务</button>
+              <textarea id="refNotes" class="code" aria-label="参考书分析结果" placeholder="粘贴审稿模型返回的 JSON 数组"></textarea>
+              <button onclick="referenceAction('save')">保存当前批次</button>
+              <p class="muted">勾选经核对的观察后启用。单章观察只供审稿，跨章建议可进入写作提示。本书已有建议优先，两类合计最多三条。</p>
+              <div id="refGroups" style="max-height:380px;overflow:auto"></div>
+              <button onclick="referenceAction('activate')">用所选观察替换当前参考</button>
+              <button class="ghost" onclick="referenceAction('disable')">停用当前参考</button>
+            </div>
+            <p id="refMessage" role="status"></p>
+          </details>
           <details class="card">
             <summary>文风画像 · 从定稿提取写法</summary>
             <p class="muted">先载入画像，再选 1–5 章。复制含有原文片段的分析任务给审稿模型，核对返回的 JSON 后保存。单章观察只供审稿，跨章建议按场景提供给写手。</p>
@@ -371,6 +397,72 @@
       }
     }
 
+    const refEl = name => document.getElementById("ref"+name);
+    let refState = null, refSeq = 0;
+    function clearReferences() {
+      refSeq++;
+      refState = null;
+      refEl("Panel").hidden = true;
+      refEl("Notes").value = refEl("File").value = "";
+      for (const name of ["Books","Groups","Prompt","Active","Message"]) refEl(name).replaceChildren();
+    }
+    async function referenceAction(op) {
+      const project = currentProjectId, seq = ++refSeq;
+      const state = refState || {};
+      const draft = refEl("Notes").value;
+      if (op !== "save" && state.id && draft !== (state.notes.length || state.done.includes(state.batch) ? JSON.stringify(state.notes,null,2) : "")
+          && !confirm("当前批次有未保存的编辑，继续会丢弃这些编辑。要继续吗？")) return;
+      const id = refEl("Books").value;
+      const data = {op, id, profile:state.profile, selection:state.selection, version:state.version};
+      const message = refEl("Message");
+      try {
+        if (["save","activate","jump"].includes(op) && state.id !== id)
+          throw Error("请先打开所选参考书");
+        if (op === "import") {
+          const file = refEl("File").files[0];
+          if (!file) throw Error("请选择 TXT 文件");
+          data.name = file.name;
+          data.text = await file.text();
+        }
+        if (op === "jump") data.batch = Number(refEl("Batch").value);
+        if (op === "activate" || op === "save") data.batch = state.batch;
+        if (op === "save") data.notes = JSON.parse(refEl("Notes").value);
+        if (op === "activate") data.picks = Array.from(refEl("Groups").querySelectorAll("input:checked"), x=>Number(x.value));
+        if (seq !== refSeq) return;
+        message.textContent = "处理中…";
+        const res = await fetch("/api/projects/"+project+"/reference", {
+          method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(data)});
+        const out = await res.json();
+        if (seq !== refSeq || project !== currentProjectId) return;
+        if (!out.ok) throw Error(out.error);
+        refState = out;
+        refEl("Books").replaceChildren(...out.books.map(b=>new Option(b.name+" · "+b.chapters+" 章 · "+b.id.slice(0,6),b.id)));
+        if (out.id || out.active) refEl("Books").value = out.id || out.active;
+        const active = out.books.find(b=>b.id===out.active);
+        refEl("Active").textContent = active ? "正在使用 "+active.name+(out.pending?" · 有更新待重新启用":"") : "未启用外部参考";
+        refEl("Panel").hidden = !out.id;
+        message.textContent = ({save:"已保存，点击下一未完成批次继续",activate:"已启用，请重新生成创作包",disable:"已停用"})[op] || "";
+        if (["activate","disable"].includes(op)) {
+          for (const key of ["promptOutput","styleReview","contextPreview","promptMeta"])
+            document.getElementById(key).textContent = "";
+        }
+        if (!out.id) return;
+        refEl("Batch").value = out.batch;
+        refEl("Batch").max = out.total;
+        refEl("Progress").textContent = "完成 "+out.done.length+"/"+out.total+" 批 · 当前第 "+out.batch+" 批"+(out.done.includes(out.batch)?"（已保存）":"（待分析）");
+        refEl("Prompt").textContent = out.prompt;
+        refEl("Notes").value = out.notes.length || out.done.includes(out.batch) ? JSON.stringify(out.notes,null,2) : "";
+        refEl("Groups").replaceChildren();
+        out.groups.forEach((g,i)=>{
+          const box = document.createElement("input"), row = document.createElement("label");
+          box.type = "checkbox"; box.value = i; box.checked = out.picks.includes(i);
+          row.style.display = "block"; row.style.marginBottom = "12px";
+          row.append(box,document.createTextNode(g.dimension+" · "+g.scene+" · "+g.chapters+" 章 ｜ "+g.cue+"。"+g.observation+"。例外 "+g.exceptions.join("、")+"。依据 "+g.refs.slice(0,6).join("、")));
+          refEl("Groups").append(row);
+        });
+      } catch(e) { if(seq===refSeq) message.textContent=e.message; }
+    }
+
     let portraitState = null;
     async function portraitAction(action) {
       const project = currentProjectId;
@@ -407,6 +499,7 @@
 
     async function loadProject(projectId) {
       if (projectId !== currentProjectId) {
+        clearReferences();
         for (const id of ["draftInput","editorNote"]) document.getElementById(id).value = "";
         for (const id of ["patchPromptOutput","diagnostics","lintSummary"])
           document.getElementById(id).textContent = "";

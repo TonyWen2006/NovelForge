@@ -23,6 +23,65 @@ class Reliability(unittest.TestCase):
         self.dest = self.last.with_name("ch_004.md")
         self.text = self.last.read_text(encoding="utf8")
 
+    def test_reference_batches(self):
+        from novelforge.engine.reference import batches
+        text = "序言\n第一章 开始\n" + "甲"*29000 + "\n第二章 结束\n乙"
+        parts = list(batches(text))
+        self.assertEqual(len(parts), 3)
+        self.assertEqual("".join(v for part in parts for v in part.values()), "甲"*29000+"乙")
+        for part in parts:
+            self.assertLessEqual(sum(len(k)+len(v)+4 for k,v in part.items()),12000)
+        for raw in ["无标题", "第一章\n第二章\n乙"]:
+            with self.assertRaises(ValueError):
+                list(batches(raw))
+
+    def test_reference_resume_and_activation(self):
+        from novelforge.engine.reference import request, guidance
+        source = {"op":"import", "name":"示例", "text":"第一章\n"+"甲"*13000+"\n第二章\n参考正文"}
+        state = request(self.book, source)
+        self.assertEqual(state["total"], 2)
+        note = dict(dimension="对白", scene="dialogue", observation="隐藏诉求",
+                    exception="命令", cue="用反问回避报价", refs=["1.1.1"])
+        def apply(op, **kw):
+            return request(self.book, {**state,"op":op,**kw})
+        with self.assertRaises(ValueError):
+            apply("save",notes=[dict(note,refs=["2.1.1"])])
+        first = apply("save",notes=[note])
+        with self.assertRaises(ValueError):
+            apply("save",notes=[])
+        state = request(self.book, source)
+        self.assertEqual(state["batch"],2)
+        self.assertEqual(state["done"],[1])
+        self.assertEqual(state["id"],first["id"])
+        state = apply("save",notes=[dict(note,refs=["1.1.27"])])
+        self.assertEqual(state["groups"][0]["chapters"],1)
+        state = apply("activate",picks=[0])
+        self.assertFalse(guidance(self.book,state["profile"],{"dialogue"})[1])
+        state = apply("save",notes=[dict(note,refs=["2.1.1"])])
+        self.assertTrue(state["pending"])
+        self.assertEqual(state["groups"][0]["chapters"],2)
+        self.assertFalse(guidance(self.book,state["profile"],{"dialogue"})[1])
+        state = apply("activate",picks=[0])
+        prompt = assemble_chapter_prompt(self.book,4).read_text(encoding="utf8")
+        self.assertIn(note["cue"],prompt)
+        self.assertNotIn("参考正文",prompt)
+        self.assertNotIn("隐藏诉求",prompt)
+        self.assertFalse(guidance(self.book,"other",{"dialogue"})[1])
+        self.assertFalse(guidance(self.book,state["profile"],{"conflict"})[1])
+        apply("disable")
+        self.assertNotIn(note["cue"],assemble_chapter_prompt(self.book,4).read_text(encoding="utf8"))
+
+    def test_reference_rejects_invalid_notes(self):
+        from novelforge.engine.reference import request
+        data = request(self.book, dict(op="import",name="样本",text="第一章\n门后有人"))
+        note = dict(dimension="对白", scene="general", observation="言外之意",
+                    exception="独白",cue="直接询问",refs=["1.1.1"])
+        for change in ({"cue":"门后有人"}, {"scene":"invalid"}, {"cue":"长"*61}, {"refs":[]}):
+            with self.assertRaises(ValueError):
+                request(self.book, {**data,"op":"save","notes":[{**note,**change}]})
+        with self.assertRaises(ValueError):
+            request(self.book, dict(op="open", id="../other"))
+
     def test_long_range_recall(self):
         from scripts.long_run import exercise
         self.assertEqual(exercise(self.book.parent / "long", 12)["chapters"], 12)
@@ -125,6 +184,9 @@ class Reliability(unittest.TestCase):
             with urlopen(request, timeout=5) as response:
                 return json.load(response)
 
+        ref = post("reference", op="import", name="参考", text="第一章\n先问价\n第二章\n再取物")
+        self.assertIn("[2.1.1]", ref["prompt"])
+        self.assertEqual(post("reference", op="list")["books"][0]["chapters"], 2)
         data = post("portrait", study=True, chapters=[1,2])
         self.assertIn("[1.1]", data["study"])
         self.assertNotIn("[3.1]", data["study"])
