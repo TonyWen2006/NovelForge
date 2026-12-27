@@ -160,7 +160,17 @@
     #workStatus {white-space:pre-wrap;overflow-wrap:anywhere}
     #workDraft {font:16px/1.95 "Microsoft YaHei",sans-serif;min-height:350px}
     #workPreview {border-left:3px solid var(--ok);padding-left:12px}
-    nav.tabs button {white-space:nowrap}
+    nav.tabs {flex-wrap:wrap;gap:4px;padding:8px 16px}
+    nav.tabs button {white-space:nowrap;padding:7px 10px}
+    .toolbar,select,input {max-width:100%;min-width:0}
+    #workStats {display:block;font-size:13px;margin:8px 0;font-variant-numeric:tabular-nums}
+    @media(max-width:760px){
+      nav.tabs {padding:6px 8px}
+      nav.tabs button {flex:1 0 auto;padding:6px;font-size:13px}
+      header,main {padding:12px}
+      .brand {flex-wrap:wrap}
+      .grid-3 {grid-template-columns:minmax(0,1fr)}
+    }
     @media(max-width:640px){.grid-2 {grid-template-columns:minmax(0,1fr)} .card{min-width:0}}
   </style>
 </head>
@@ -187,13 +197,13 @@
   </header>
 
   <nav class="tabs">
-    <button class="active" onclick="switchTab('blueprint', this)">1. 章节蓝图 & Gemini 出题</button>
-    <button onclick="switchTab('ledger', this)">2. 状态账本 & 伏笔台账</button>
-    <button onclick="switchTab('canon', this)">3. 分阶段世界观 & 冲突工单</button>
-    <button onclick="switchTab('branches', this)">4. 副本分支抉择 (3+1)</button>
-    <button onclick="switchTab('linter', this)">5. 0-Token 体检 & 手术刀补丁</button>
-    <button onclick="switchTab('search', this)">6. FTS5 记忆检索</button>
-    <button id="workTab" onclick="openWork()">7. 连载创作</button>
+    <button class="active" onclick="switchTab('blueprint', this)">章节蓝图</button>
+    <button onclick="switchTab('ledger', this)">账本伏笔</button>
+    <button onclick="switchTab('canon', this)">世界观</button>
+    <button onclick="switchTab('branches', this)">剧情分支</button>
+    <button onclick="switchTab('linter', this)">体检修稿</button>
+    <button onclick="switchTab('search', this)">记忆检索</button>
+    <button id="workTab" onclick="openWork()">连载创作</button>
   </nav>
 
   <main>
@@ -247,6 +257,7 @@
               <button class="ghost" onclick="work('read')">恢复到编辑区</button>
               <button id="workSave" onclick="work('save')">另存新版本</button>
             </div>
+            <output id="workStats" for="workDraft"></output>
             <textarea id="workDraft" class="code" placeholder="粘贴初稿或精修稿，另存后再送审。" aria-label="当前正文"></textarea>
             <div class="toolbar">
               对照 <select id="workBase" aria-label="基准版本"></select>
@@ -261,6 +272,11 @@
             <p id="workStatus" role="status" class="muted"></p>
             <pre id="workTask" hidden></pre>
             <div id="reviewControls">
+              <details>
+                <summary>局部精修 · 按保存版计算字数差额</summary>
+                <label>本轮只改哪些地方？<textarea id="workNotes" rows="3" placeholder="例如，先出示临摹图，再让旧徒亮印。"></textarea></label>
+                <button class="ghost" onclick="work('repair')">生成精修任务</button>
+              </details>
               <button onclick="work('review')">体检并生成审稿任务</button>
               <p class="muted">把审稿模型的完整回复粘回下方。未通过时可按意见精修并另存，再对新版本送审。</p>
               <textarea id="workReply" rows="6" style="width:100%" placeholder="粘贴审稿结果，包含批准状态和账本变化" aria-label="审稿结果"></textarea>
@@ -1082,7 +1098,19 @@
       W("Preview").hidden=true;
       W("Changes").textContent="";
     }
+    function updateDraftStats(){
+      const plan=currentSnapshot?.ledger.chapter_plans[workCh];
+      const stats=W("Stats");
+      if(!plan){stats.textContent="";return;}
+      const body=W("Draft").value.trimStart().replace(/^(?:#+\s*)?(?:第[零一二三四五六七八九十百千万0-9]+章|Chapter\s+\d+).*/i,"");
+      const n=(body.match(/[\u3400-\u9fff]/g)||[]).length;
+      const lo=plan.target_min_cjk, hi=plan.target_max_cjk;
+      const hint=n<lo?"还差 "+(lo-n)+" 字":n>hi?"超出 "+(n-hi)+" 字":"字数达标";
+      stats.style.color=n===0?"var(--muted)":n<lo||n>hi?"var(--warn)":"var(--ok)";
+      stats.textContent="正文 "+n+" 汉字 · 目标 "+lo+"–"+hi+(n?" · "+hint:"");
+    }
     function clearTask(){
+      updateDraftStats();
       invalidateWork();
       W("Task").hidden=W("Diff").hidden=true;
       W("Task").textContent=W("Reply").value=W("Diff").textContent="";
@@ -1130,7 +1158,7 @@
       }
       workSeq++;
       workCh=Number(W("Chapter").value);
-      workSaved=W("Draft").value="";
+      workSaved=W("Draft").value=W("Notes").value="";
       workVersion=0;
       W("Base").replaceChildren(); W("Versions").replaceChildren();
       clearTask();
@@ -1143,7 +1171,7 @@
     }
     async function work(op){
       const project=currentProjectId, seq=++workSeq;
-      const ch=workCh, draft=W("Draft").value, response=W("Reply").value;
+      const ch=workCh, draft=W("Draft").value, response=W("Reply").value, notes=W("Notes").value;
       const version=Number(W("Versions").value);
       const url="/api/projects/"+project+"/workflow";
       const request=async(data,route=url)=>{
@@ -1176,7 +1204,11 @@
           if(op==="save") added=(await request({...data,text:draft})).version;
           const out=await request({...data,op:"versions"});
           for(const key of ["Versions","Base"]) W(key).replaceChildren(...out.versions.map(n=>new Option("版本 "+n,n)));
-          if(!out.versions.length)return;
+          if(!out.versions.length){
+            W("Versions").replaceChildren(new Option("暂无版本",""));
+            W("Base").replaceChildren(new Option("暂无版本",""));
+            return;
+          }
           W("Versions").value=added || out.versions.at(-1);
           if(added) {workSaved=draft;workVersion=added;clearTask();W("Status").textContent="已保存版本 "+added;}
           if(draft===W("Draft").value && !added)await work("read");
@@ -1190,6 +1222,7 @@
           const out=await request(data);
           if(draft!==W("Draft").value)return;
           workVersion=version;workSaved=W("Draft").value=out.text;
+          W("Notes").value="";
           clearTask();W("Status").textContent="已载入版本 "+version;return;
         }
         if(op==="diff" || op==="final"){
@@ -1202,7 +1235,7 @@
         }
         if(!workVersion || version!==workVersion || dirtyWork())throw Error("请先保存或载入当前版本");
         if(op==="settle" && (!workStamp || !confirm("确认将第 "+ch+" 章版本 "+version+" 锁定为定稿并写入账本？")))return;
-        const out=await request({...data,text:draft,response,stamp:workStamp,confirm:op==="settle"});
+        const out=await request({...data,text:draft,response,notes:op==="repair"?notes:undefined,stamp:workStamp,confirm:op==="settle"});
         if(op==="settle"){
           await initStudio(project);
           const warning=out.warning||"";
@@ -1214,7 +1247,12 @@
           return;
         }
         if(draft!==W("Draft").value || response!==W("Reply").value)return;
-        if(op==="review"){
+        if(op==="repair"){
+          if(notes!==W("Notes").value)return;
+          invalidateWork();
+          displayTask("局部精修 · Gemini · 版本 "+version,out.task);
+          W("Status").textContent="复制给写手，修订后请另存新版本再送审。";
+        } else if(op==="review"){
           clearTask();displayTask("审稿任务 · GPT · 版本 "+version,out.task);
           W("Status").textContent=out.report.cjk_count+" 汉字 · "+(out.report.passed?"体检通过，等待审稿":out.report.hard_errors.map(x=>x.message).join("；"));
         } else if(op==="preview"){

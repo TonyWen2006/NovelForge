@@ -49,6 +49,18 @@ class Workflow(unittest.TestCase):
         rev = self.send(self.url)["ledger"]["revision"]
         return self.send(self.url+"/workflow",op=op,ch=ch,revision=rev,**data)
 
+    def test_repair_uses_saved_body_and_bounds(self):
+        for version,(size,hint) in enumerate([(2,"净增 4–118 字"),(125,"净删 5–119 字"),(100,"保持篇幅")],2):
+            draft="第四章 标题\n"+"雨"*size+"，123。"
+            self.go("save",text=draft)
+            task=self.go("repair",version=version,text=draft,notes="先看图")["task"]
+            self.assertIn(hint,task)
+            self.assertIn("先看图",task)
+            self.assertIn("验锁",task)
+            self.assertTrue(task.endswith(draft))
+        with self.assertRaises(ValueError):
+            self.go("repair",version=1,text="未另存")
+
     def response(self):
         task = self.go("review",**self.req)
         obj = json.loads(re.search(r"\x60{3}json\n(.*?)\n\x60{3}",task["task"],re.S)[1])

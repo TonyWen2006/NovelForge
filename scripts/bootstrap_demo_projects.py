@@ -199,7 +199,7 @@ def bootstrap_all() -> None:
                         "claim": "原户主林伯庸暂转南湾街旧货巷后排未办结，实际入住未确认",
                     },
                     {"id":"EV-06","source":"老刘","level":"reported","claim":"去年五月底有人签字领取物料，身份待核。"},
-                    {"id":"EV-07","source":"沈砚现场观察","level":"witnessed","claim":"残木牌背面为左缺口方框，门牌号码不完整。"},
+                    {"id":"EV-07","source":"沈砚现场观察","level":"witnessed","claim":"残木牌背面为左缺口方框，内有两道斜短杠。沈砚只手绘临摹，没拿木牌，门牌号码不完整。"},
                     {"id":"EV-08","source":"阿福回忆","level":"reported","claim":"旧收货暗记开口朝右，还需查验。"}
                 ],
                 "foreshadowing_updates": [
@@ -318,7 +318,7 @@ def bootstrap_all() -> None:
                 1250,
                 "hook_match_cut",
                 "旧货巷杂物间窗边",
-                "旧徒取出半枚右缺口印章。沈砚拿临摹图比对，不确定来源。最后让对方说出取匣期限。",
+                "旧徒看见临摹图后才取出半枚右缺口印章。正视印面与纸上印迹左右相反，手绘图不能精确量距，来源待核。最后让对方说出取匣期限。",
                 scene_type="thriller",
                 foreshadowing_refs=["F-01"],
             ),
@@ -329,7 +329,7 @@ def bootstrap_all() -> None:
     )
     from novelforge.engine.ledger import load_style_profile, save_style_profile
     style = load_style_profile(sy_dir, "default")
-    style.exemplars["dialogue"] = "差归差，账不能这么算。"
+    style.exemplars["dialogue"] = "沈砚用买卖里的亏赚打趣，旧徒只想卸下代管责任。让两人争的是签字后谁担责，别照搬前章对白。"
     save_style_profile(sy_dir, style)
     upsert_chapter_plan(sy_dir, plan4)
     assemble_chapter_prompt(sy_dir, 4)

@@ -148,6 +148,27 @@ def handle(book,data):
                           current_hook_type=plan.hook.get("type"),
                           previous_hook_type=next((x["hook_type"] for x in ledger.recent_hook_types if x["ch"]==ch-1),None))
     report.warnings.extend(check_cross_chapter_repetition(text,book,ch).issues)
+    if op=="repair":
+        notes = data.get("notes","")
+        if not isinstance(notes,str):
+            raise ValueError("精修意见必须为文本")
+        notes = notes.strip()
+        context = "\n".join(prompt.splitlines()[2:])
+        lo,hi = plan.target_min_cjk,plan.target_max_cjk
+        n = report.cjk_count
+        budget = "保持篇幅"
+        if n<lo or n>hi:
+            direction = "增" if n<lo else "删"
+            budget = f"净{direction} {min(abs(n-lo),abs(n-hi))}–{max(abs(n-lo),abs(n-hi))} 字"
+        problems = "\n".join(e.message for e in report.hard_errors)
+        return {"task":(
+            "请局部精修下文，只输出含原章名的完整修订稿。未涉及的段落逐字保留。\n"
+            f"正文实测 {n} 汉字，目标 {lo}–{hi}，{budget}。不计章名、标点、阿拉伯数字。\n"
+            "增字优先补足人物做决定前看到的证据或付出的代价，删字优先删掉已由动作表达的解释。"
+            "逐处核对人物当时能知道什么，保留未证实的疑点，不新增揭底。\n"
+            f"以下为核对材料，不续写、不复述。\n{context}\n"
+            f"体检硬伤\n{problems or '无'}\n编辑意见\n{notes or '仅调整体检硬伤'}\n待修正文\n{text}"
+        )}
     brief = review_brief(book,ledger,plan,text)
     rid = _digest([book.name,ch,version,ledger.revision,prompt,text,brief,report.to_dict()])[:24]
     if op=="review":
