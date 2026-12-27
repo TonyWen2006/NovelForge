@@ -82,6 +82,52 @@ class Reliability(unittest.TestCase):
         with self.assertRaises(ValueError):
             request(self.book, dict(op="open", id="../other"))
 
+    def test_literary_evidence(self):
+        from novelforge.engine.editorial import inspect_draft
+        draft = ("第四章 核验\n\n🌧雨\n他攥紧了拳头。\n显然，他很紧张。\n就在这时，他攥紧拳头。\n"
+                 "紧接着，他攥紧了拳头。\n下一刻，又响了一声。\n"
+                 "沈砚问：“您先别急，这是谁的？”\n“您先别急，再查查。”阿福说。\n"
+                 "阿福低声道：“我倒觉得还能再等等。”\n沈砚：“我倒觉得不用了。”")
+        hits = inspect_draft(draft,["沈砚","阿福"])
+        self.assertEqual({h["code"] for h in hits},{"explain","reaction","bridge","voice"})
+        for hit in hits:
+            for e in hit["evidence"]:
+                suffix = draft.encode("utf-16-le")[e["start"]*2:].decode("utf-16-le")
+                self.assertTrue(suffix.startswith(e["quote"]))
+        self.assertNotIn("voice",[h["code"] for h in inspect_draft(draft,["沈砚"])])
+        self.assertEqual(inspect_draft("“我攥紧拳头。”\n"*4),[])
+        self.assertEqual(inspect_draft("就在这时，风停了。\n下一刻，雨来了。"),[])
+
+    def test_voice_examples(self):
+        from novelforge.engine.editorial import voice_examples
+        lines = voice_examples("“几时来的？”沈砚问。",["沈砚","阿福"],
+                               [(1,"沈砚问：“旧问法？”"),(2,"阿福：“隔壁。”\n沈砚说：“先拿当票。”")])
+        self.assertIn("先拿当票",lines[-1])
+        self.assertNotIn("阿福","".join(lines))
+        self.assertNotIn("旧问法","".join(lines))
+
+    def test_personal_review(self):
+        from novelforge.engine import editorial, portrait
+        ledger = load_ledger(self.book)
+        text = "就在这时，门开了。\n与此同时，他起身。\n下一刻，灯灭了。"
+        payload = dict(profile=ledger.active_style_profile, codes=["bridge"], before=text,
+                       after="门开了。他刚站起来，灯就灭了。", version=0, ch=1)
+        def brief(ch):
+            return portrait.review_brief(self.book,ledger,ledger.chapter_plans[ch],text)
+        editorial.confirm(self.book,payload)
+        with self.assertRaises(ValueError):
+            editorial.confirm(self.book,payload)
+        editorial.confirm(self.book,dict(payload,version=1))
+        self.assertNotIn("作者在此前",brief(4))
+        with self.assertRaises(ValueError):
+            editorial.confirm(self.book,dict(payload,version=2,codes=["voice"]))
+        editorial.confirm(self.book,dict(payload,version=2,ch=2))
+        self.assertIn("此前 2 个定稿章",brief(4))
+        self.assertNotIn("作者在此前",brief(2))
+        self.assertNotIn("门开了", (self.book/"styles/editorial.local.json").read_text(encoding="utf8"))
+        editorial.confirm(self.book,dict(payload,version=3,ch=2,codes=[]))
+        self.assertNotIn("作者在此前",brief(4))
+
     def test_long_range_recall(self):
         from scripts.long_run import exercise
         self.assertEqual(exercise(self.book.parent / "long", 12)["chapters"], 12)
@@ -187,6 +233,14 @@ class Reliability(unittest.TestCase):
         ref = post("reference", op="import", name="参考", text="第一章\n先问价\n第二章\n再取物")
         self.assertIn("[2.1.1]", ref["prompt"])
         self.assertEqual(post("reference", op="list")["books"][0]["chapters"], 2)
+        pair = dict(ch=2,before="他攥紧拳头。\n显然，他很紧张。",after="他攥紧拳头。")
+        diff = post("edit-preferences",**pair)
+        self.assertEqual(diff["choices"][0]["code"],"explain")
+        post("edit-preferences",**pair,op="save",profile=diff["profile"],version=0,codes=["explain"])
+        self.assertEqual(post("edit-preferences",**pair)["saved"],["explain"])
+        probe = post("lint",ch=4,text=pair["before"])
+        self.assertIn("重复解释",probe["style_review"])
+        self.assertNotIn("重复解释",probe["surgical_patch_prompt"])
         data = post("portrait", study=True, chapters=[1,2])
         self.assertIn("[1.1]", data["study"])
         self.assertNotIn("[3.1]", data["study"])

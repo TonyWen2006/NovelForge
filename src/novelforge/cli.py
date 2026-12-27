@@ -312,6 +312,9 @@ def main(argv: list[str] | None = None) -> int:
                 from .engine.repetition import check_cross_chapter_repetition
                 report.warnings.extend(check_cross_chapter_repetition(text,args.project,args.ch).issues)
             out_payload = report.to_dict()
+            from .engine.editorial import inspect_draft
+            names = [c.name for c in ledger.characters.values()] if args.project else []
+            out_payload["editorial"] = inspect_draft(text, names)
             if args.emit_patch_prompt is not None:
                 patch_md = assemble_surgical_patch_prompt(
                     text,

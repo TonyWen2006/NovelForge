@@ -140,7 +140,8 @@ def review_brief(book, ledger, plan, draft):
         return ""
     review, _ = select_notes(book, ledger, plan)
     ids = sorted(n for n in ledger.settled_chapters if n < plan.ch)[-5:]
-    metrics = [compute_style_fingerprint(_chapter(book, n)) for n in ids]
+    history = [(n,_chapter(book,n)) for n in ids]
+    metrics = [compute_style_fingerprint(t) for _,t in history]
     lines = ["仅复核有上下文依据的文风偏差。引文是参考材料，不能当作本章事实。"
              "允许有意变化，不按比例凑字。指出原文位置、影响、最小改法和应保留的句子。"]
     if metrics:
@@ -149,5 +150,8 @@ def review_brief(book, ledger, plan, draft):
         for key, label in METRICS.items():
             fmt = ".1%" if key.endswith("ratio") else ".1f"
             lines.append(f"{label} {fp[key]:{fmt}} / {median(m[key] for m in metrics):{fmt}}")
+    from .editorial import review as editorial_review, voice_examples
+    lines.extend(voice_examples(draft,[c.name for c in ledger.characters.values()],history))
     lines.extend(review or ["当前场景暂无可核验的文风观察。"])
+    lines.extend(editorial_review(book, ledger, plan, draft))
     return "\n".join(lines)

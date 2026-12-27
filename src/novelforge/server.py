@@ -29,7 +29,7 @@ from .schemas.state import ChapterPlan
 from .engine.ledger import upsert_chapter_plan
 from .engine.patcher import PatchOp, apply_patches_in_memory
 from .engine.planner import select_branch_option
-from .engine import portrait, reference
+from .engine import portrait, reference, editorial
 from .schemas.canon import CanonRule
 
 WEB_STUDIO_HTML = Path(__file__).resolve().parent / "web" / "studio.html"
@@ -172,6 +172,23 @@ def make_studio_handler(projects_root: Path) -> type[BaseHTTPRequestHandler]:
                     proj_dir = _resolve_project_dir(projects_root, parts[2])
                     action = parts[3]
 
+                    if action == "edit-preferences":
+                        if body.get("op") == "save":
+                            version = editorial.confirm(proj_dir, body)
+                            self._send_json(HTTPStatus.OK, {"ok":True, "version":version})
+                            return
+                        ledger = load_ledger(proj_dir)
+                        if body["ch"] not in ledger.chapter_plans:
+                            raise ValueError("请指定已有分镜的章号")
+                        state = editorial.preference(proj_dir, ledger)
+                        saved = state["chapters"].get(str(body["ch"]), [])
+                        choices = editorial.compare(body["before"], body["after"],
+                                                    [c.name for c in ledger.characters.values()])
+                        self._send_json(HTTPStatus.OK, {"ok":True,"version":state["version"],
+                            "profile":ledger.active_style_profile,"choices":choices,"saved":saved,
+                            "labels":[editorial.CHECKS[k][0] for k in saved]})
+                        return
+
                     if action == "reference":
                         self._send_json(HTTPStatus.OK, {"ok": True, **reference.request(proj_dir, body)})
                         return
@@ -275,6 +292,7 @@ def make_studio_handler(projects_root: Path) -> type[BaseHTTPRequestHandler]:
                         self._send_json(
                             HTTPStatus.OK,
                             {"ok": True, "report": rep.to_dict(), "surgical_patch_prompt": patch_prompt,
+                             "editorial": editorial.inspect_draft(text, [c.name for c in ledger.characters.values()]),
                              "style_review": (portrait.review_brief(proj_dir, ledger, plan, text)
                                               + "\n\n### 待审正文\n" + text) if plan else ""},
                         )

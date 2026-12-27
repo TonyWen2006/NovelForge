@@ -317,6 +317,15 @@
             <input id="editorNote" placeholder="可选：补充1条总编逻辑审稿意见" style="flex:1" />
           </div>
           <label>章号（指定后按章计划体检） <input type="number" min="1" id="lintChapter"></label><textarea id="draftInput" class="code" placeholder="在此粘贴 Gemini 网页端生成的章节正文..."></textarea>
+          <details class="card">
+            <summary>从人工改稿记录偏好</summary>
+            <p class="muted">上方保留初稿，填好章号，在这里粘贴你的修改稿。只勾选确实出于文风考虑的改动。保存会替换该章记录，不修改正文。</p>
+            <textarea id="editedDraft" class="code" aria-label="人工修改稿" placeholder="粘贴人工修改稿"></textarea>
+            <button onclick="editFeedback(false)">对比两稿</button>
+            <div id="editChoices"></div>
+            <button id="savePreferences" hidden onclick="editFeedback(true)">确认本章偏好</button>
+            <p id="editStatus" class="muted" role="status"></p>
+          </details>
           <h4 style="margin:14px 0 6px">唯一锚点 JSON 补丁预览与校验（NF-PATCH-01）</h4>
           <textarea id="patchJsonInput" class="code" style="min-height:110px" placeholder='[{"op_id":"P-01","anchor":"唯一原文片段","replacement":"替换后文本"}]'></textarea>
           <div class="toolbar" style="margin-top:8px">
@@ -329,6 +338,7 @@
             <button class="ghost" onclick="copyText('patchPromptOutput')">复制手术刀修稿 Prompt</button>
           </h3>
           <div id="lintSummary" class="muted" style="margin-bottom:10px">等待运行体检...</div>
+          <div id="literaryChecks"></div>
           <details><summary>文风复核 · 含对照数据与待审正文</summary>
             <button class="ghost" onclick="copyText('styleReview')">复制给审稿模型</button>
             <pre id="styleReview"></pre></details>
@@ -498,7 +508,9 @@
     }
 
     async function loadProject(projectId) {
+      clearReview();
       if (projectId !== currentProjectId) {
+        field("editedDraft").value = "";
         clearReferences();
         for (const id of ["draftInput","editorNote"]) document.getElementById(id).value = "";
         for (const id of ["patchPromptOutput","diagnostics","lintSummary"])
@@ -661,11 +673,14 @@
         "规则 "+c.rules.join("、"), ...c.decisions, ...c.editor_only,
         ...c.beats.map(b => "分镜 "+b.order+" · "+b.word_budget+" 字 · "+b.transition_type+" "+b.pattern_function_id)
       ].join("\n");
+      clearReview();
       document.getElementById("lintChapter").value = ch;
       notify(`第 ${ch} 章创作数据包已组装就绪！`);
     }
 
     function loadSettledIntoLinter(ch) {
+      clearReview();
+      field("editedDraft").value = "";
       const key = "ch_" + String(ch).padStart(3, "0");
       document.getElementById("lintChapter").value = ch;
       const txt = (currentSnapshot.settled_manuscripts || {})[key] || "";
@@ -765,7 +780,90 @@
       await loadProject(currentProjectId);
     }
 
+    const field = id => document.getElementById(id);
+    let feedback = null, feedbackSeq = 0, lintSeq = 0;
+    function resetFeedback() {
+      feedback = null;
+      feedbackSeq++;
+      field("editChoices").replaceChildren();
+      field("savePreferences").hidden = true;
+      field("editStatus").textContent = "";
+    }
+    function clearReview() {
+      lintSeq++;
+      resetFeedback();
+      for (const id of ["literaryChecks","styleReview","diagnostics","lintSummary","patchPromptOutput","diffOutput"])
+        field(id).replaceChildren();
+    }
+    for (const id of ["draftInput","lintChapter"]) field(id).addEventListener("input", clearReview);
+    field("editedDraft").addEventListener("input", resetFeedback);
+
+    async function editFeedback(save) {
+      const project = currentProjectId, seq = ++feedbackSeq;
+      const ch = Number(field("lintChapter").value);
+      const payload = {ch,before:field("draftInput").value,after:field("editedDraft").value};
+      try {
+        if (save) {
+          if (!feedback || feedback.ch !== ch) throw Error("请重新对比");
+          const codes = Array.from(field("editChoices").querySelectorAll("input:checked"),x=>x.value);
+          if (!codes.length && !feedback.saved.length) throw Error("请勾选希望记录的改动");
+          if (feedback.saved.length && !confirm("将替换本章已有偏好，全部取消勾选会清除本章记录。继续吗？")) return;
+          Object.assign(payload,{op:"save",codes,version:feedback.version,profile:feedback.profile});
+        }
+        const res = await fetch("/api/projects/"+project+"/edit-preferences", {
+          method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+        const data = await res.json();
+        if (seq !== feedbackSeq || project !== currentProjectId) return;
+        if (!data.ok) throw Error(data.error);
+        if (save) {
+          resetFeedback();
+          field("editStatus").textContent = "已更新。至少两个此前定稿章确认同类修改后，审稿时将标注。";
+          return;
+        }
+        feedback = {...data,ch};
+        field("editChoices").replaceChildren();
+        for (const f of data.choices) {
+          const row = document.createElement("label"), input = document.createElement("input");
+          input.type = "checkbox"; input.value = f.code; input.checked = data.saved.includes(f.code);
+          row.style.display = "block";
+          row.append(input,document.createTextNode(f.title+" · "+f.detail+"（初稿第"+f.evidence.map(e=>e.paragraph).join("、")+"段）"));
+          field("editChoices").append(row);
+        }
+        field("savePreferences").hidden = !(data.choices.length || data.saved.length);
+        field("editStatus").textContent = "已记录 "+(data.labels.join("、") || "无")+"。"+
+          (data.choices.length ? "仅列出修改后消失的信号。" : "没有发现消失的信号。");
+      } catch(e) { if (seq===feedbackSeq) field("editStatus").textContent=e.message; }
+    }
+
+    function showEditorial(items) {
+      const root = field("literaryChecks");
+      root.replaceChildren();
+      if (!items.length) return;
+      const title = document.createElement("h4");
+      title.textContent = "文学复核 · "+items.length+" 项供判断，不计入硬伤";
+      root.append(title);
+      for (const f of items) {
+        const box = document.createElement("details"), label = document.createElement("summary");
+        label.textContent = f.title+" · "+f.detail;
+        box.append(label,document.createTextNode(f.question));
+        for (const hit of f.evidence) {
+          const btn = document.createElement("button");
+          btn.className="ghost"; btn.style.display="block"; btn.style.whiteSpace="normal";
+          btn.textContent = "第"+hit.paragraph+"段 · "+hit.quote;
+          btn.onclick = () => {
+            const input = field("draftInput");
+            const pos = input.value.indexOf(hit.quote, hit.start);
+            if (pos < 0 || pos !== hit.start) return notify("正文已变，请重新体检");
+            input.focus(); input.setSelectionRange(pos,pos+hit.quote.length);
+          };
+          box.append(btn);
+        }
+        root.append(box);
+      }
+    }
+
     async function runLinter() {
+      const seq = ++lintSeq;
       const lintProject = currentProjectId;
       document.getElementById("styleReview").textContent = "";
       const text = document.getElementById("draftInput").value;
@@ -778,9 +876,10 @@
         body: JSON.stringify({text, ch:Number(document.getElementById("lintChapter").value), min_cjk, max_cjk, notes: note ? [note] : []})
       });
       const data = await res.json();
-      if (lintProject !== currentProjectId) return;
+      if (seq !== lintSeq || lintProject !== currentProjectId) return;
       if (!data.ok) return notify(data.error);
       document.getElementById("styleReview").textContent = data.style_review || "请指定已有计划的章号";
+      showEditorial(data.editorial);
       const R = data.report;
       const diag = document.getElementById("diagnostics");
       diag.textContent = [...R.hard_errors,...R.warnings].map(x=>x.code+" · "+x.message).join("\n");
