@@ -153,6 +153,15 @@
       display: none;
       z-index: 100;
     }
+    #tab-work .card {margin-bottom:14px}
+    #tab-work label {display:grid;gap:4px;margin-bottom:10px;color:var(--muted)}
+    #tab-work label input,#tab-work label textarea {width:100%;min-width:0;color:var(--text)}
+    #tab-work button:disabled {opacity:.5;cursor:wait}
+    #workStatus {white-space:pre-wrap;overflow-wrap:anywhere}
+    #workDraft {font:16px/1.95 "Microsoft YaHei",sans-serif;min-height:350px}
+    #workPreview {border-left:3px solid var(--ok);padding-left:12px}
+    nav.tabs button {white-space:nowrap}
+    @media(max-width:640px){.grid-2 {grid-template-columns:minmax(0,1fr)} .card{min-width:0}}
   </style>
 </head>
 <body>
@@ -165,6 +174,7 @@
     <div class="toolbar" style="margin:0">
       <label class="muted">当前作品：</label>
       <select id="projectSelect" onchange="loadProject(this.value)"></select>
+      <button onclick="openWork();field('newBook').open=true;field('bookName').focus()">新建作品</button>
       <label class="muted">默认自主权：</label>
       <select id="autonomySelect" onchange="updateAutonomy(this.value)">
         <option value="1">Lv.1 辅助写作（逐章扩写）</option>
@@ -183,15 +193,92 @@
     <button onclick="switchTab('branches', this)">4. 副本分支抉择 (3+1)</button>
     <button onclick="switchTab('linter', this)">5. 0-Token 体检 & 手术刀补丁</button>
     <button onclick="switchTab('search', this)">6. FTS5 记忆检索</button>
+    <button id="workTab" onclick="openWork()">7. 连载创作</button>
   </nav>
 
   <main>
+    <section id="tab-work" class="tab-pane">
+      <details class="card" id="newBook">
+        <summary>新建作品 · 本机保存</summary>
+        <div class="toolbar" style="margin-top:12px">
+          <input id="bookName" placeholder="书名" aria-label="书名">
+          <input id="bookGenre" placeholder="题材" aria-label="题材">
+          <input id="bookHero" placeholder="主角姓名" aria-label="主角姓名">
+          <input id="bookTrait" placeholder="性格与动机" aria-label="性格与动机">
+          <select id="bookEra" aria-label="时代"><option value="modern">现代或架空</option><option value="premodern">近代以前 · 启用时代禁词</option></select>
+          <button onclick="work('create')">创建并打开</button>
+        </div>
+      </details>
+      <div id="workBody" hidden>
+        <div class="toolbar">
+          <strong id="workNext"></strong>
+          <select id="workChapter" aria-label="浏览章节" onchange="changeWorkChapter()"></select>
+          <button class="ghost" onclick="work('planning')">下一章策划任务</button>
+          <span class="muted">手动复制到模型网页，工作台不会自动发送书稿。</span>
+        </div>
+        <details id="workOutline" class="card">
+          <summary id="outlineLabel">追加章节计划</summary>
+          <div class="grid grid-2" style="margin-top:12px">
+            <div>
+              <label>章名<input id="outlineTitle" placeholder="无需填写章号"></label>
+              <label>本章目标<input id="outlineGoal" placeholder="谁想做什么，为什么现在必须行动"></label>
+              <div class="toolbar">
+                <label>视角人物<select id="outlinePov"></select></label>
+                <label>最少汉字<input type="number" id="outlineMin" min="1" value="2400"></label>
+                <label>最多汉字<input type="number" id="outlineMax" min="1" value="2850"></label>
+              </div>
+            </div>
+            <div>
+              <label>场景走向 · 每行一个<textarea rows="4" id="outlineScenes"></textarea></label>
+              <div class="toolbar">
+                <select id="outlineHookType" aria-label="章末钩子"><option value="question">疑问</option><option value="decision">抉择</option><option value="deadline">期限</option><option value="consequence">后果</option><option value="reversal">反转</option><option value="new_opportunity">新机会</option></select>
+                <input placeholder="章末留下什么" id="outlineHook" aria-label="章末收束">
+              </div>
+              <label>关联伏笔 · 可多选<select id="outlineThreads" multiple size="2"></select></label>
+            </div>
+          </div>
+          <button onclick="work('outline')">保存章节计划</button>
+        </details>
+        <div class="grid grid-2">
+          <div class="card">
+            <h3>正文与版本 <button onclick="work('write')" id="workWrite">生成写作任务</button></h3>
+            <div class="toolbar">
+              <select id="workVersions" aria-label="稿件版本" onchange="work('read')"></select>
+              <button class="ghost" onclick="work('read')">恢复到编辑区</button>
+              <button id="workSave" onclick="work('save')">另存新版本</button>
+            </div>
+            <textarea id="workDraft" class="code" placeholder="粘贴初稿或精修稿，另存后再送审。" aria-label="当前正文"></textarea>
+            <div class="toolbar">
+              对照 <select id="workBase" aria-label="基准版本"></select>
+              <button class="ghost" onclick="work('diff')">比较所选版本</button>
+              <button class="ghost" id="workFinal" onclick="work('final')">与定稿比较</button>
+            </div>
+            <pre id="workDiff" hidden></pre>
+          </div>
+          <div class="card">
+            <h3><span id="workTaskName">网页交接</span>
+              <button class="ghost" onclick="copyText('workTask')">复制任务</button></h3>
+            <p id="workStatus" role="status" class="muted"></p>
+            <pre id="workTask" hidden></pre>
+            <div id="reviewControls">
+              <button onclick="work('review')">体检并生成审稿任务</button>
+              <p class="muted">把审稿模型的完整回复粘回下方。未通过时可按意见精修并另存，再对新版本送审。</p>
+              <textarea id="workReply" rows="6" style="width:100%" placeholder="粘贴审稿结果，包含批准状态和账本变化" aria-label="审稿结果"></textarea>
+              <button onclick="work('preview')">预览定稿与账本变化</button>
+              <div id="workPreview" hidden><pre id="workChanges"></pre>
+                <button onclick="work('settle')">确认并锁定本章</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
     <!-- Tab 1: Blueprint -->
     <section id="tab-blueprint" class="tab-pane active">
       <div class="grid grid-2">
         <div>
           <div class="toolbar">
-            <strong>章节蓝图列表</strong>
+            <strong>章节蓝图列表</strong><button onclick="openWork()">进入连载创作</button>
             <span class="muted">（已定稿章节自动只读锁定；点击未写章节一键组装 Gemini 网页端 Prompt）</span>
           </div>
           <div id="chapterList"></div>
@@ -408,16 +495,15 @@
       notify("已复制到剪贴板");
     }
 
-    async function initStudio() {
+    async function initStudio(preferred) {
       const res = await fetch("/api/projects");
       const data = await res.json();
       const sel = document.getElementById("projectSelect");
-      sel.innerHTML = data.projects.map(p =>
-        `<option value="${p.id}">《${p.project_name}》 (${p.settled_count}定稿/${p.planned_count}规划)</option>`
-      ).join("");
+      sel.replaceChildren(...data.projects.map(p=>new Option("《"+p.project_name+"》 "+p.settled_count+" 章已定稿",p.id)));
       if (data.projects.length > 0) {
-        await loadProject(data.projects[0].id);
-      }
+        if (preferred) sel.value = preferred;
+        await loadProject(sel.value);
+      } else openWork();
     }
 
     const refEl = name => document.getElementById("ref"+name);
@@ -521,6 +607,10 @@
     }
 
     async function loadProject(projectId) {
+      if (currentProjectId && currentProjectId!==projectId && dirtyWork() && !confirm("切换书籍将放弃未保存正文，继续吗？")) {
+        field("projectSelect").value=currentProjectId; return;
+      }
+      workSeq++;
       clearReview();
       if (projectId !== currentProjectId) {
         field("editedDraft").value = "";
@@ -546,6 +636,7 @@
       if (projectId !== currentProjectId) return;
       currentSnapshot = snapshot;
       renderAll();
+      await refreshWork();
     }
 
     function showChanges() {
@@ -974,6 +1065,171 @@
       ).join("") || `<div class="muted">未检索到匹配项</div>`;
     }
 
+    let workBook="", workCh=0, workNextCh=1, workAppend=1, workVersion=0, workSaved="", workStamp="", workSeq=0;
+    const W = id => field("work"+id);
+    function openWork(){
+      switchTab("work",field("workTab"));
+      if (!currentSnapshot) field("newBook").open=true;
+    }
+    function dirtyWork(){
+      return W("Draft").value!==workSaved;
+    }
+    window.addEventListener("beforeunload",e=>{
+      if(dirtyWork()){e.preventDefault();e.returnValue="";}
+    });
+    function invalidateWork(){
+      workStamp="";
+      W("Preview").hidden=true;
+      W("Changes").textContent="";
+    }
+    function clearTask(){
+      invalidateWork();
+      W("Task").hidden=W("Diff").hidden=true;
+      W("Task").textContent=W("Reply").value=W("Diff").textContent="";
+      W("TaskName").textContent="网页交接";
+    }
+    W("Draft").addEventListener("input",()=>{clearTask();W("Status").textContent="编辑中，送审前请另存新版本";});
+    W("Reply").addEventListener("input",invalidateWork);
+    function displayTask(label,text){
+      W("TaskName").textContent=label;
+      W("Task").textContent=text; W("Task").hidden=false;
+    }
+    function clearOutline(){
+      for(const id of ["Title","Scenes","Goal","Hook"]) field("outline"+id).value="";
+    }
+    async function refreshWork(){
+      const L=currentSnapshot.ledger;
+      const changed=workBook!==currentProjectId;
+      workBook=currentProjectId;
+      workNextCh=Math.max(0,...L.settled_chapters)+1;
+      const plans=Object.keys(L.chapter_plans).map(Number).sort((a,b)=>a-b);
+      workAppend=Math.max(workNextCh-1,...plans)+1;
+      W("Body").hidden=false;
+      W("Next").textContent="待写第 "+workNextCh+" 章";
+      field("outlineLabel").textContent="追加第 "+workAppend+" 章计划";
+      if(changed) {
+        clearOutline(); field("outlineMin").value=2400; field("outlineMax").value=2850;
+        field("outlineHookType").value="question";
+      }
+      field("outlinePov").replaceChildren(...Object.values(L.characters).map(c=>new Option(c.name,c.char_id)),new Option("未限定",""));
+      field("outlineThreads").replaceChildren(...Object.values(L.foreshadowings)
+        .filter(f=>["planted","advancing","partial_payoff"].includes(f.status)).map(f=>new Option(f.id+" "+f.question,f.id)));
+      W("Outline").open=!L.chapter_plans[workNextCh];
+      W("Chapter").replaceChildren(...plans.map(n=>new Option("第"+n+"章 "+L.chapter_plans[n].title,n)));
+      if (!changed && workCh===workNextCh && plans.includes(workCh)) {
+        W("Chapter").value=workCh;
+        clearTask();
+        return;
+      }
+      W("Chapter").value=plans.includes(workNextCh)?workNextCh:(plans.at(-1)||"");
+      await changeWorkChapter(true);
+    }
+    async function changeWorkChapter(force=false){
+      if(!force && dirtyWork() && !confirm("有尚未保存的正文，切换章节会丢弃这些编辑。继续吗？")){
+        W("Chapter").value=workCh;return;
+      }
+      workSeq++;
+      workCh=Number(W("Chapter").value);
+      workSaved=W("Draft").value="";
+      workVersion=0;
+      W("Base").replaceChildren(); W("Versions").replaceChildren();
+      clearTask();
+      const writable=workCh===workNextCh;
+      W("Draft").readOnly=!writable;
+      W("Write").hidden=W("Save").hidden=field("reviewControls").hidden=!writable;
+      W("Final").hidden=!currentSnapshot.ledger.settled_chapters.includes(workCh);
+      W("Status").textContent=writable?"生成写作任务后复制给写手模型。":"请先规划下一章，或选择历史版本进行比较。";
+      if(workCh) await work("versions");
+    }
+    async function work(op){
+      const project=currentProjectId, seq=++workSeq;
+      const ch=workCh, draft=W("Draft").value, response=W("Reply").value;
+      const version=Number(W("Versions").value);
+      const url="/api/projects/"+project+"/workflow";
+      const request=async(data,route=url)=>{
+        const res=await fetch(route,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});
+        const result=await res.json();
+        if(seq!==workSeq || project!==currentProjectId) throw Error("页面已变化，请刷新");
+        if(!result.ok) throw Error(result.error);
+        return result;
+      };
+      try{
+        if(op==="create"){
+          if(dirtyWork() && !confirm("新建作品会切换当前书籍，放弃未保存正文吗？"))return;
+          const book=await request({name:field("bookName").value,genre:field("bookGenre").value,
+            hero:field("bookHero").value,trait:field("bookTrait").value,era:field("bookEra").value},"/api/projects");
+          field("newBook").open=false;
+          for(const name of ["Name","Genre","Hero","Trait"]) field("book"+name).value="";
+          workSaved=draft;
+          await initStudio(book.id);notify("作品已创建，请规划第一章");return;
+        }
+        const data={op,ch,version,revision:currentSnapshot.ledger.revision};
+        if(op==="outline"){
+          const value=k=>field("outline"+k).value;
+          await request({...data,ch:workAppend,title:value("Title"),goal:value("Goal"),scenes:value("Scenes"),
+            min:Number(value("Min")),max:Number(value("Max")),hook:value("Hook"),hook_type:value("HookType"),pov:value("Pov"),
+            threads:Array.from(field("outlineThreads").selectedOptions,o=>o.value)});
+          clearOutline();await loadProject(project);notify("计划已保存");return;
+        }
+        if(op==="versions" || op==="save"){
+          let added;
+          if(op==="save") added=(await request({...data,text:draft})).version;
+          const out=await request({...data,op:"versions"});
+          for(const key of ["Versions","Base"]) W(key).replaceChildren(...out.versions.map(n=>new Option("版本 "+n,n)));
+          if(!out.versions.length)return;
+          W("Versions").value=added || out.versions.at(-1);
+          if(added) {workSaved=draft;workVersion=added;clearTask();W("Status").textContent="已保存版本 "+added;}
+          if(draft===W("Draft").value && !added)await work("read");
+          return;
+        }
+        if(op==="read"){
+          if(!version)throw Error("暂无已保存稿件");
+          if(dirtyWork() && !confirm("放弃未保存的编辑并载入所选稿件吗？")){
+            W("Versions").value=workVersion;return;
+          }
+          const out=await request(data);
+          if(draft!==W("Draft").value)return;
+          workVersion=version;workSaved=W("Draft").value=out.text;
+          clearTask();W("Status").textContent="已载入版本 "+version;return;
+        }
+        if(op==="diff" || op==="final"){
+          const out=await request({...data,op:"diff",base:Number(W("Base").value),final:op==="final"});
+          W("Diff").hidden=false;W("Diff").textContent=out.diff || "两个版本相同";return;
+        }
+        if(op==="planning" || op==="write"){
+          const out=await request({...data,ch:op==="planning"?workNextCh:ch});
+          displayTask(op==="planning"?"策划任务 · GPT":"写作任务 · Gemini",out.task);return;
+        }
+        if(!workVersion || version!==workVersion || dirtyWork())throw Error("请先保存或载入当前版本");
+        if(op==="settle" && (!workStamp || !confirm("确认将第 "+ch+" 章版本 "+version+" 锁定为定稿并写入账本？")))return;
+        const out=await request({...data,text:draft,response,stamp:workStamp,confirm:op==="settle"});
+        if(op==="settle"){
+          await initStudio(project);
+          const warning=out.warning||"";
+          notify("第 "+ch+" 章已定稿 "+warning);
+          if(currentProjectId===project){
+            await work(currentSnapshot.ledger.chapter_plans[out.next]?"write":"planning");
+            W("Status").textContent="第 "+ch+" 章已锁定。"+warning+" 请核对下一章任务。";
+          }
+          return;
+        }
+        if(draft!==W("Draft").value || response!==W("Reply").value)return;
+        if(op==="review"){
+          clearTask();displayTask("审稿任务 · GPT · 版本 "+version,out.task);
+          W("Status").textContent=out.report.cjk_count+" 汉字 · "+(out.report.passed?"体检通过，等待审稿":out.report.hard_errors.map(x=>x.message).join("；"));
+        } else if(op==="preview"){
+          const p=out.preview;
+          const lines=["第 "+ch+" 章 · 版本 "+version+" · 账本 v"+p.revision,"审稿意见 "+JSON.stringify(out.notes)];
+          if(out.reason)lines.push(out.reason);
+          for(const c of p.changes)lines.push(c.subject+" · "+c.field+" ｜ "+(c.before??"无")+" → "+(c.after??"无"));
+          for(const t of p.timeline)lines.push(t.relative_time+" · "+t.location+" · "+t.summary);
+          for(const e of p.delta.evidence)lines.push(e.id+" · "+e.level+" · "+e.claim);
+          lines.push("完整账本增量",JSON.stringify(p.delta,null,2));
+          W("Changes").textContent=lines.join("\n");
+          workStamp=out.stamp;W("Preview").hidden=false;
+        }
+      }catch(e){if(seq===workSeq){notify(e.message);W("Status").textContent=e.message;}}
+    }
     initStudio();
   </script>
 </body>

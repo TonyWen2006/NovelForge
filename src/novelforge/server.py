@@ -29,7 +29,7 @@ from .schemas.state import ChapterPlan
 from .engine.ledger import upsert_chapter_plan
 from .engine.patcher import PatchOp, apply_patches_in_memory
 from .engine.planner import select_branch_option
-from .engine import portrait, reference, editorial
+from .engine import portrait, reference, editorial, workflow
 from .schemas.canon import CanonRule
 
 WEB_STUDIO_HTML = Path(__file__).resolve().parent / "web" / "studio.html"
@@ -61,7 +61,7 @@ def list_projects(projects_root: Path) -> list[dict[str, Any]]:
 def _resolve_project_dir(projects_root: Path, project_id: str) -> Path:
     safe_name = Path(project_id).name
     target = (projects_root / safe_name).resolve()
-    if not target.exists() or not get_ledger_path(target).exists():
+    if target.parent != projects_root.resolve() or not target.exists() or not get_ledger_path(target).exists():
         raise FileNotFoundError(f"Project '{project_id}' not found under {projects_root}")
     return target
 
@@ -170,6 +170,9 @@ def make_studio_handler(projects_root: Path) -> type[BaseHTTPRequestHandler]:
 
             try:
                 body = self._read_json_body()
+                if parts == ["api","projects"]:
+                    self._send_json(HTTPStatus.CREATED, {"ok": True, **workflow.create(projects_root,body)})
+                    return
 
                 if len(parts) == 4 and parts[0] == "api" and parts[1] == "projects":
                     proj_dir = _resolve_project_dir(projects_root, parts[2])
@@ -190,6 +193,10 @@ def make_studio_handler(projects_root: Path) -> type[BaseHTTPRequestHandler]:
                         self._send_json(HTTPStatus.OK, {"ok":True,"version":state["version"],
                             "profile":ledger.active_style_profile,"choices":choices,"saved":saved,
                             "labels":[editorial.CHECKS[k][0] for k in saved]})
+                        return
+
+                    if action == "workflow":
+                        self._send_json(HTTPStatus.OK, {"ok":True, **workflow.handle(proj_dir,body)})
                         return
 
                     if action == "reference":

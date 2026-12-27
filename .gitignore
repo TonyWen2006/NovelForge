@@ -13,6 +13,8 @@ build/
 .nf_backups/
 .nf_providers.local.json
 *.local.json
+*.local.md
+/projects/book-*/
 *.sqlite3
 *.sqlite3-journal
 *.sqlite3-wal

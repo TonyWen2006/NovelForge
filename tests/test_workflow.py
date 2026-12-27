@@ -1,0 +1,122 @@
+"""Exercise the local UI contract over HTTP, with no external model."""
+import json
+import re
+import sys
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from threading import Thread
+from urllib.request import Request, urlopen
+from urllib.error import HTTPError
+
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"src"))
+from novelforge.server import create_studio_server
+
+
+class Workflow(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        server = create_studio_server(self.root,port=0)
+        self.addCleanup(server.server_close)
+        Thread(target=server.serve_forever,daemon=True).start()
+        self.addCleanup(server.shutdown)
+        self.base = f"http://127.0.0.1:{server.server_port}/api/projects"
+        self.project = self.send("", name="试写",hero="徐初",trait="开锁匠",genre="悬疑")["id"]
+        self.path = self.root/self.project
+        self.url = "/"+self.project
+        self.plan = dict(title="灯火",goal="找人",scenes="敲门\n验锁",pov="LEAD",hook_type="question",
+                         hook="门是谁开的？",min=6,max=120)
+        self.go("outline",**self.plan)
+        self.text = "第一章 灯火\n徐初敲了三下门。门从里面开了。"
+        self.go("save",text=self.text)
+        self.req = dict(version=1,text=self.text)
+
+    def send(self,route,**data):
+        body = json.dumps(data).encode() if data else None
+        req = Request(self.base+route,body,{"Content-Type":"application/json"})
+        try:
+            with urlopen(req, timeout=8) as res:
+                return json.load(res)
+        except HTTPError as e:
+            with e:
+                raise ValueError(json.load(e)["error"]) from e
+
+    def go(self,op,ch=1,**data):
+        rev = self.send(self.url)["ledger"]["revision"]
+        return self.send(self.url+"/workflow",op=op,ch=ch,revision=rev,**data)
+
+    def response(self):
+        task = self.go("review",**self.req)
+        obj = json.loads(re.search(r"\x60{3}json\n(.*?)\n\x60{3}",task["task"],re.S)[1])
+        self.assertEqual(obj["review_id"],task["review_id"])
+        self.assertFalse(obj["approved"])
+        return dict(obj,approved=True,unchanged_reason="只有敲门动作，没有新增证据")
+
+    @unittest.skipUnless(shutil.which("node"), "Optional Node runtime")
+    def test_page_handlers(self):
+        # Additional isolated server, starting with no books.
+        server = create_studio_server(self.root/"blank",port=0)
+        self.addCleanup(server.server_close)
+        Thread(target=server.serve_forever,daemon=True).start()
+        self.addCleanup(server.shutdown)
+        subprocess.run(["node",str(Path(__file__).with_name("workflow_ui.cjs")),
+                        f"http://127.0.0.1:{server.server_port}"],check=True,timeout=20)
+
+    def test_full_flow(self):
+        self.assertIn("开锁匠",self.go("write")["task"])
+        self.go("outline",ch=2,**dict(self.plan,title="进门"))
+        new = self.text.replace("三下","两下")
+        self.go("save",text=new)
+        self.assertEqual(self.go("versions")["versions"],[1,2])
+        self.assertEqual(self.go("read",version=1)["text"],self.text)
+        self.assertIn("两下",self.go("diff",base=1,version=2)["diff"])
+        self.req = dict(version=2,text=new)
+        result = dict(self.response(),evidence=[dict(id="E1",source="徐初",level="witnessed",claim="门内有人")],
+                      characters=[dict(char_id="LEAD",learned_evidence_ids=["E1"])],unchanged_reason="")
+        info = dict(self.req,response="\x60\x60\x60json\n"+json.dumps(result)+"\n\x60\x60\x60")
+        preview = self.go("preview",**info)
+        self.assertFalse((self.path/"chapters/settled/ch_001.md").exists())
+        self.assertEqual(preview["preview"]["changes"][0]["kind"],"knowledge")
+        final = self.go("settle",**info,stamp=preview["stamp"],confirm=True)
+        self.assertEqual(final["next"],2)
+        self.assertIn("门内有人",self.go("write",ch=2)["task"])
+        self.assertIn("两下",self.go("diff",version=2,base=1,final=True)["diff"])
+        self.assertEqual((self.path/"chapters/settled/ch_001.md").read_text("utf8"),new)
+        with self.assertRaises(ValueError):
+            self.go("settle",**info,stamp=preview["stamp"],confirm=True)
+
+    def test_reject_unreviewed(self):
+        obj = self.response()
+        for bad in [dict(obj,approved=False),dict(obj,approved="true"),dict(obj,unchanged_reason=""),
+                    dict(obj,review_id="old"),{},dict(obj,items=None)]:
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                self.go("preview",**self.req,response=json.dumps(bad))
+        with self.assertRaises(ValueError):
+            self.go("settle",**self.req,response=json.dumps(obj),confirm=True)
+        with self.assertRaises(ValueError):
+            self.go("preview",text="改稿",version=1,response=json.dumps(obj))
+        self.go("save",text=self.text)
+        with self.assertRaises(ValueError):
+            self.go("preview",version=2,text=self.text,response=json.dumps(obj))
+
+    def test_stale_preview(self):
+        obj = self.response()
+        preview = self.go("preview",**self.req,response=json.dumps(obj))
+        for approved,reply in [(False,obj),(True,dict(obj,notes=["修改回执"]))]:
+            with self.assertRaises(ValueError):
+                self.go("settle",**self.req,stamp=preview["stamp"],confirm=approved,response=json.dumps(reply))
+        self.go("outline",ch=2,**self.plan)
+        with self.assertRaises(ValueError):
+            self.go("settle",**self.req,stamp=preview["stamp"],confirm=True,response=json.dumps(obj))
+        self.assertEqual(self.send(self.url)["ledger"]["settled_chapters"],[])
+
+    def test_gate_and_planning(self):
+        self.assertIn("三种",self.go("planning")["task"])
+        self.go("save",text="短")
+        self.req = dict(version=2,text="短")
+        with self.assertRaisesRegex(ValueError,"体检未通过"):
+            self.go("preview",**self.req,response=json.dumps(self.response()))
