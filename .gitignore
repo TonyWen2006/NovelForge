@@ -15,10 +15,15 @@ build/
 *.sqlite3-journal
 *.sqlite3-wal
 
-# Exclude local files containing third-party copyrighted novel excerpts or raw web dumps
+# Exclude local files containing third-party copyrighted novel excerpts or analyzed author preference .md files
 phase0_prompts/01_模板A_明克街13号_文风蒸馏.md
 phase0_prompts/02_模板C_明克街13号_AB层拆书_第1至5章.md
+phase0_prompts/写作偏好与文风指南.md
 phase0_prompts/gemini-code-*.json
+**/styles/authors/*.md
+**/styles/authors/*.json
+**/*写作偏好*.md
+**/*文风指南*.md
 
 # OS / Editor
 .DS_Store

@@ -13,6 +13,11 @@ from .engine.assembler import (
     assemble_surgical_patch_prompt,
     split_book_for_web_deconstruction,
 )
+from .engine.conflict import (
+    list_conflict_tickets,
+    resolve_conflict_ticket,
+    update_rule_with_soft_conflict_check,
+)
 from .engine.index import search_project
 from .engine.ledger import (
     cascade_outline_change,
@@ -21,7 +26,6 @@ from .engine.ledger import (
     load_style_profile,
     resolve_orphaned_foreshadowing,
     settle_chapter,
-    upsert_canon_rule,
     upsert_chapter_plan,
 )
 from .engine.linter import DEFAULT_PREMODERN_ERA_BLACKLIST, lint_chapter
@@ -30,6 +34,19 @@ from .engine.patcher import (
     apply_patch_file_transactional,
     extract_author_edit_summary,
     rollback_last_patch,
+)
+from .engine.planner import (
+    assemble_branch_options_prompt,
+    save_branch_proposals,
+    select_branch_option,
+)
+from .engine.style_lab import (
+    AuthorStyleCard,
+    assemble_style_learning_prompt,
+    diff_style_versions,
+    fuse_author_styles,
+    register_author_style,
+    rollback_style_version,
 )
 from .engine.validator import run_full_deconstruction_validation
 from .schemas.canon import CanonRule
@@ -58,22 +75,50 @@ def build_parser() -> argparse.ArgumentParser:
     p_init.add_argument("--genre", default="悬疑奇幻", help="Genre tag(s)")
     p_init.add_argument("--era", choices=["premodern", "modern"], default="premodern")
 
-    # 2. add-rule
-    p_rule = sub.add_parser("add-rule", help="Add or update a staged worldview/canon rule")
+    # 2. add-rule (now with v0.2.0 soft-warning conflict scanning!)
+    p_rule = sub.add_parser("add-rule", help="Add or update a staged worldview rule with soft conflict scanning")
     p_rule.add_argument("project_dir", type=Path)
     p_rule.add_argument("--rule-json", type=Path, required=True)
 
-    # 3. plan-chapter
+    # 3. list-conflicts & resolve-conflict (v0.2.0)
+    p_lc = sub.add_parser("list-conflicts", help="List soft-warning worldview conflict tickets")
+    p_lc.add_argument("project_dir", type=Path)
+    p_lc.add_argument("--status", choices=["open", "resolved", "ignored", "all"], default="open")
+
+    p_rc = sub.add_parser("resolve-conflict", help="Resolve or ignore a worldview conflict ticket")
+    p_rc.add_argument("project_dir", type=Path)
+    p_rc.add_argument("--ticket-id", required=True)
+    p_rc.add_argument("--status", choices=["resolved", "ignored"], default="resolved")
+    p_rc.add_argument("--note", default="")
+
+    # 4. plan-chapter
     p_plan = sub.add_parser("plan-chapter", help="Validate and save a ChapterPlan JSON into the ledger")
     p_plan.add_argument("project_dir", type=Path)
     p_plan.add_argument("--plan-json", type=Path, required=True)
 
-    # 4. prepare
+    # 5. propose-options / save-options / select-option (v0.2.0)
+    p_prop = sub.add_parser("propose-options", help="Export Web-UI prompt for 3+1 structured plot branch options")
+    p_prop.add_argument("project_dir", type=Path)
+    p_prop.add_argument("--ch", type=int, required=True)
+    p_prop.add_argument("--context", required=True, help="Decision point summary")
+    p_prop.add_argument("--mixins", default="", help="Comma-separated genre mixin IDs")
+
+    p_sopt = sub.add_parser("save-options", help="Validate and save structured branch proposal JSON")
+    p_sopt.add_argument("project_dir", type=Path)
+    p_sopt.add_argument("--proposal-json", type=Path, required=True)
+
+    p_sel = sub.add_parser("select-option", help="Lock author's chosen plot branch option (A/B/C/CUSTOM)")
+    p_sel.add_argument("project_dir", type=Path)
+    p_sel.add_argument("--decision-id", required=True)
+    p_sel.add_argument("--option", required=True)
+    p_sel.add_argument("--note", default="")
+
+    # 6. prepare
     p_prep = sub.add_parser("prepare", help="Assemble a zero-API Gemini Web UI Creation Prompt for chapter N")
     p_prep.add_argument("project_dir", type=Path)
     p_prep.add_argument("--ch", type=int, required=True)
 
-    # 5. lint
+    # 7. lint
     p_lint = sub.add_parser("lint", help="Run 0-token deterministic prose linter and style fingerprinter")
     p_lint.add_argument("manuscript", type=Path)
     p_lint.add_argument("--project", type=Path, default=None)
@@ -83,18 +128,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_lint.add_argument("--note", action="append", default=[], help="Editorial review note to attach to patch prompt")
     p_lint.add_argument("--emit-patch-prompt", type=Path, default=None)
 
-    # 6. patch
+    # 8. patch & rollback
     p_patch = sub.add_parser("patch", help="Apply transactional unique-anchor JSON patches with backup & diff")
     p_patch.add_argument("manuscript", type=Path)
     p_patch.add_argument("--patches-json", type=Path, required=True)
     p_patch.add_argument("--min-cjk", type=int, default=None)
     p_patch.add_argument("--max-cjk", type=int, default=None)
 
-    # 7. rollback
     p_rb = sub.add_parser("rollback", help="Roll back a manuscript to its most recent pre-patch backup")
     p_rb.add_argument("manuscript", type=Path)
 
-    # 8. settle
+    # 9. settle
     p_settle = sub.add_parser("settle", help="Settle an approved chapter as immutable canon & update ledger/FTS5")
     p_settle.add_argument("project_dir", type=Path)
     p_settle.add_argument("--ch", type=int, required=True)
@@ -103,14 +147,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_settle.add_argument("--lock-rules", default="", help="Comma-separated CanonRule IDs referenced in this chapter")
     p_settle.add_argument("--force", action="store_true")
 
-    # 9. outline-change
+    # 10. outline-change & resolve-orphan
     p_oc = sub.add_parser("outline-change", help="Forward-evolution cascade: stale unwritten beats & orphan foreshadowings")
     p_oc.add_argument("project_dir", type=Path)
     p_oc.add_argument("--from-ch", type=int, required=True)
     p_oc.add_argument("--outline-ref", default="")
     p_oc.add_argument("--reason", default="作者中途修改后续大纲")
 
-    # 10. resolve-orphan
     p_ro = sub.add_parser("resolve-orphan", help="Repurpose or abandon an orphaned foreshadowing")
     p_ro.add_argument("project_dir", type=Path)
     p_ro.add_argument("--id", required=True)
@@ -125,23 +168,45 @@ def build_parser() -> argparse.ArgumentParser:
     p_search.add_argument("--type", choices=["chapter_para", "foreshadowing", "evidence", "canon_rule"], default=None)
     p_search.add_argument("--limit", type=int, default=10)
 
-    # 12. validate-ab
+    # 12. validate-ab & split-book
     p_val = sub.add_parser("validate-ab", help="Run 10-check or 20-check A/B/B' deconstruction & migration validator")
     p_val.add_argument("--ab", type=Path, required=True)
     p_val.add_argument("--b-prime", type=Path, default=None)
     p_val.add_argument("--migration", type=Path, default=None)
 
-    # 13. split-book
     p_split = sub.add_parser("split-book", help="0-token novel chunker for Gemini Web UI A/B deconstruction")
     p_split.add_argument("book_txt", type=Path)
     p_split.add_argument("--out-dir", type=Path, required=True)
     p_split.add_argument("--batch-size", type=int, default=5)
     p_split.add_argument("--max-batches", type=int, default=6)
 
-    # 14. learn-edits
-    p_learn = sub.add_parser("learn-edits", help="Extract structured diffs between AI draft and author manual edit")
+    # 13. Style Lab: register-author / fuse-style / diff-style / rollback-style / learn-edits (v0.2.0)
+    p_ra = sub.add_parser("register-author", help="Register an isolated single-author style card")
+    p_ra.add_argument("project_dir", type=Path)
+    p_ra.add_argument("--author-json", type=Path, required=True)
+    p_ra.add_argument("--sample-txt", type=Path, default=None)
+
+    p_fs = sub.add_parser("fuse-style", help="Fuse dimensions across isolated authors into a versioned StyleProfile")
+    p_fs.add_argument("project_dir", type=Path)
+    p_fs.add_argument("--fusion-json", type=Path, required=True)
+
+    p_ds = sub.add_parser("diff-style", help="Show unified diff between two versions of a StyleProfile")
+    p_ds.add_argument("project_dir", type=Path)
+    p_ds.add_argument("--profile-id", required=True)
+    p_ds.add_argument("--v-from", type=int, required=True)
+    p_ds.add_argument("--v-to", type=int, required=True)
+
+    p_rs = sub.add_parser("rollback-style", help="Non-destructively roll back a StyleProfile to a prior version")
+    p_rs.add_argument("project_dir", type=Path)
+    p_rs.add_argument("--profile-id", required=True)
+    p_rs.add_argument("--to-version", type=int, required=True)
+
+    p_learn = sub.add_parser("learn-edits", help="Extract author revision diffs & optional style-learning prompt")
     p_learn.add_argument("--draft", type=Path, required=True)
     p_learn.add_argument("--edited", type=Path, required=True)
+    p_learn.add_argument("--project", type=Path, default=None)
+    p_learn.add_argument("--profile-id", default="default")
+    p_learn.add_argument("--emit-learning-prompt", type=Path, default=None)
 
     return parser
 
@@ -159,8 +224,18 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "add-rule":
             rule_data = json.loads(args.rule_json.read_text(encoding="utf-8"))
             rule = CanonRule.from_dict(rule_data)
-            upsert_canon_rule(args.project_dir, rule)
-            _emit({"ok": True, "rule_id": rule.id, "stage": rule.stage, "version": rule.version})
+            res = update_rule_with_soft_conflict_check(args.project_dir, rule)
+            _emit({"ok": True, **res})
+            return 0
+
+        if args.command == "list-conflicts":
+            tickets = list_conflict_tickets(args.project_dir, status=args.status)
+            _emit({"ok": True, "count": len(tickets), "tickets": [t.to_dict() for t in tickets]})
+            return 0
+
+        if args.command == "resolve-conflict":
+            t = resolve_conflict_ticket(args.project_dir, args.ticket_id, status=args.status, resolution_note=args.note)
+            _emit({"ok": True, "ticket": t.to_dict()})
             return 0
 
         if args.command == "plan-chapter":
@@ -168,6 +243,23 @@ def main(argv: list[str] | None = None) -> int:
             plan = ChapterPlan.from_dict(plan_data)
             upsert_chapter_plan(args.project_dir, plan)
             _emit({"ok": True, "chapter": plan.ch, "title": plan.title, "beats": len(plan.beats)})
+            return 0
+
+        if args.command == "propose-options":
+            mixins = [m.strip() for m in args.mixins.split(",") if m.strip()]
+            out_path = assemble_branch_options_prompt(args.project_dir, args.ch, args.context, mixin_ids=mixins)
+            _emit({"ok": True, "chapter": args.ch, "prompt_file": str(out_path)})
+            return 0
+
+        if args.command == "save-options":
+            pdata = json.loads(args.proposal_json.read_text(encoding="utf-8"))
+            saved = save_branch_proposals(args.project_dir, pdata)
+            _emit({"ok": True, "saved_file": str(saved)})
+            return 0
+
+        if args.command == "select-option":
+            outcome = select_branch_option(args.project_dir, args.decision_id, args.option, args.note)
+            _emit({"ok": True, **outcome})
             return 0
 
         if args.command == "prepare":
@@ -287,11 +379,49 @@ def main(argv: list[str] | None = None) -> int:
             _emit({"ok": True, "batch_count": len(files), "files": [str(f) for f in files]})
             return 0
 
+        if args.command == "register-author":
+            card = AuthorStyleCard.from_dict(json.loads(args.author_json.read_text(encoding="utf-8")))
+            sample = args.sample_txt.read_text(encoding="utf-8") if args.sample_txt else ""
+            saved = register_author_style(args.project_dir, card, sample_text=sample)
+            _emit({"ok": True, "author_id": card.author_id, "saved_file": str(saved)})
+            return 0
+
+        if args.command == "fuse-style":
+            spec = json.loads(args.fusion_json.read_text(encoding="utf-8"))
+            prof = fuse_author_styles(
+                args.project_dir,
+                profile_id=str(spec["profile_id"]),
+                name=str(spec["name"]),
+                slot_mapping=dict(spec["slot_mapping"]),
+                exemplar_mapping=dict(spec.get("exemplar_mapping", {})),
+                max_negative_rules=int(spec.get("max_negative_rules", 8)),
+                extra_banned_phrases=list(spec.get("extra_banned_phrases", [])),
+                era_blacklist=list(spec.get("era_blacklist", [])),
+            )
+            _emit({"ok": True, "profile_id": prof.profile_id, "version": prof.version})
+            return 0
+
+        if args.command == "diff-style":
+            diff_txt = diff_style_versions(args.project_dir, args.profile_id, args.v_from, args.v_to)
+            _emit({"ok": True, "profile_id": args.profile_id, "diff": diff_txt})
+            return 0
+
+        if args.command == "rollback-style":
+            prof = rollback_style_version(args.project_dir, args.profile_id, args.to_version)
+            _emit({"ok": True, "profile_id": prof.profile_id, "new_version": prof.version})
+            return 0
+
         if args.command == "learn-edits":
             summary = extract_author_edit_summary(
                 args.draft.read_text(encoding="utf-8"),
                 args.edited.read_text(encoding="utf-8"),
             )
+            if args.emit_learning_prompt and args.project:
+                prof = load_style_profile(args.project, args.profile_id)
+                l_md = assemble_style_learning_prompt(prof, summary)
+                args.emit_learning_prompt.parent.mkdir(parents=True, exist_ok=True)
+                args.emit_learning_prompt.write_text(l_md, encoding="utf-8")
+                summary["emitted_learning_prompt"] = str(args.emit_learning_prompt)
             _emit({"ok": True, **summary})
             return 0
 

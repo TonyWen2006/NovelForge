@@ -95,3 +95,32 @@ All subcommands return structured UTF-8 JSON on stdout.
    ```powershell
    .\nf.cmd validate-ab --ab <ab.json> --b-prime <b_prime.json> --migration <migration.json>
    ```
+
+### Workflow 6: Style Lab (Multi-Author Fusion, Versioning & Continuous Learning)
+1. Register isolated single-author style cards:
+   ```powershell
+   .\nf.cmd register-author <project_dir> --author-json <author.json> [--sample-txt <sample.txt>]
+   ```
+2. Fuse dimensions across authors into a versioned `StyleProfile` (capped at `<= 8` negative rules to prevent Constraint Degradation):
+   ```powershell
+   .\nf.cmd fuse-style <project_dir> --fusion-json <fusion.json>
+   .\nf.cmd diff-style <project_dir> --profile-id <id> --v-from 1 --v-to 2
+   .\nf.cmd rollback-style <project_dir> --profile-id <id> --to-version 1
+   ```
+3. Learn from the author's manual edits to AI drafts:
+   ```powershell
+   .\nf.cmd learn-edits --draft <ai.md> --edited <human.md> --project <project_dir> --profile-id <id> --emit-learning-prompt <out.md>
+   ```
+
+### Workflow 7: Structured Plot Options & Staged Conflict Tickets
+- Generate `3+1` plot branch options (`A/B/C/CUSTOM`) with genre mixins (`mystery_suspense`, `xianxia_cultivation`, `dungeon_instance`, `urban_profession`, `romance_bond`):
+  ```powershell
+  .\nf.cmd propose-options <project_dir> --ch <N> --context "<抉择点>" --mixins mystery_suspense,dungeon_instance
+  .\nf.cmd save-options <project_dir> --proposal-json <proposals.json>
+  .\nf.cmd select-option <project_dir> --decision-id DEC-CH00N --option B --note "<作者微调要求>"
+  ```
+- Review and resolve soft-warning worldview conflict tickets generated when editing staged `CanonRule`s:
+  ```powershell
+  .\nf.cmd list-conflicts <project_dir> --status open
+  .\nf.cmd resolve-conflict <project_dir> --ticket-id CF-0001 --status resolved --note "顺势圆回为旧传言"
+  ```

@@ -3,6 +3,20 @@
 All notable changes to **NovelForge** will be documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/lang/zh-CN/).
 
+## [0.2.0] - 2026-12-27
+
+### Added
+- **Multi-Author Style Lab (`novelforge.engine.style_lab`)**:
+  - Single-author style isolation (`register-author` -> `styles/authors/<id>.json` + `.md`) preventing cross-author style pollution.
+  - Dimension-slot style fusion (`fuse-style`) across multiple authors (`perspective`, `pacing_syntax`, `dialogue_voice`, `detail_focus`) with strict anti-hallucination budgets (`<= 8` negative rules, `<= 900` chars) and scene-specific exemplar mapping.
+  - Non-destructive version snapshots, `diff-style`, `rollback-style`, and continuous style-learning prompt generation from author manuscript edits (`learn-edits --emit-learning-prompt`).
+- **Soft-Warning Staged Setting Conflict Engine (`novelforge.engine.conflict`)**:
+  - Automatic non-blocking conflict scanning on `add-rule` updates across `referenced_by` foreshadowings/settled chapters, `depends_on` downstream rules, and local SQLite FTS5 prose mentions.
+  - `ConflictTicket` lifecycle commands (`list-conflicts`, `resolve-conflict`).
+- **Plot Branch Option Protocol & Pluggable Genre Mixins (`novelforge.engine.planner`)**:
+  - Built-in composable genre modules (`mystery_suspense`, `xianxia_cultivation`, `dungeon_instance`, `urban_profession`, `romance_bond`) + custom `world/mixins/*.json`.
+  - Granular 4-level autonomy resolution (`Project → Volume → Arc → Scene`) and structured `3+1` plot option workflow (`propose-options`, `save-options`, `select-option`).
+
 ## [0.1.0] - 2026-12-27
 
 ### Added
