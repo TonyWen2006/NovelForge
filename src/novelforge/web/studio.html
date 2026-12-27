@@ -229,8 +229,14 @@
           <strong id="workNext"></strong>
           <select id="workChapter" aria-label="浏览章节" onchange="changeWorkChapter()"></select>
           <button class="ghost" onclick="work('planning')">下一章策划任务</button>
+          <button class="ghost" onclick="work('voices')" aria-controls="workVoices">查看人物声线</button>
           <span class="muted">手动复制到模型网页，工作台不会自动发送书稿。</span>
         </div>
+        <details id="workVoices" class="card" hidden>
+          <summary>人物声线 · 最近五章定稿</summary>
+          <p class="muted">按全书最新进度统计。推定归属可能有误，单章样本只供核对。引用仅用于编辑审查。</p>
+          <pre id="workVoiceText"></pre>
+        </details>
         <details id="workOutline" class="card">
           <summary id="outlineLabel">追加章节计划</summary>
           <div class="grid grid-2" style="margin-top:12px">
@@ -252,6 +258,7 @@
                 <select id="outlineHookType" aria-label="章末钩子"><option value="question">疑问</option><option value="decision">抉择</option><option value="deadline">期限</option><option value="consequence">后果</option><option value="reversal">反转</option><option value="new_opportunity">新机会</option></select>
                 <input placeholder="章末留下什么" id="outlineHook" aria-label="章末收束">
               </div>
+              <label>同场人物 · 可多选，视角人物自动加入<select id="outlineCast" multiple size="3"></select></label>
               <label>关联伏笔 · 可多选<select id="outlineThreads" multiple size="2"></select></label>
             </div>
           </div>
@@ -1177,6 +1184,8 @@
     async function refreshWork(){
       const L=currentSnapshot.ledger;
       const changed=workBook!==currentProjectId;
+      W("Voices").hidden=true;
+      W("VoiceText").textContent="";
       workBook=currentProjectId;
       workNextCh=Math.max(0,...L.settled_chapters)+1;
       const plans=Object.keys(L.chapter_plans).map(Number).sort((a,b)=>a-b);
@@ -1189,6 +1198,7 @@
         field("outlineHookType").value="question";
       }
       field("outlinePov").replaceChildren(...Object.values(L.characters).map(c=>new Option(c.name,c.char_id)),new Option("未限定",""));
+      field("outlineCast").replaceChildren(...Object.values(L.characters).map(c=>new Option(c.name,c.char_id)));
       field("outlineThreads").replaceChildren(...Object.values(L.foreshadowings)
         .filter(f=>["planted","advancing","partial_payoff"].includes(f.status)).map(f=>new Option(f.id+" "+f.question,f.id)));
       W("Outline").open=!L.chapter_plans[workNextCh];
@@ -1241,10 +1251,18 @@
           await initStudio(book.id);notify("作品已创建，请规划第一章");return;
         }
         const data={op,ch,version,revision:currentSnapshot.ledger.revision};
+        if(op==="voices"){
+          const out=await request({...data,ch:workNextCh});
+          W("VoiceText").textContent=out.voices;
+          W("Voices").hidden=false;
+          W("Voices").open=true;
+          return;
+        }
         if(op==="outline"){
           const value=k=>field("outline"+k).value;
           await request({...data,ch:workAppend,title:value("Title"),goal:value("Goal"),scenes:value("Scenes"),order:value("Order"),
             min:Number(value("Min")),max:Number(value("Max")),hook:value("Hook"),hook_type:value("HookType"),pov:value("Pov"),
+            cast_ids:Array.from(field("outlineCast").selectedOptions,o=>o.value),
             threads:Array.from(field("outlineThreads").selectedOptions,o=>o.value)});
           clearOutline();await loadProject(project);notify("计划已保存");return;
         }

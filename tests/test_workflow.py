@@ -68,6 +68,13 @@ class Workflow(unittest.TestCase):
         self.assertEqual(path.read_bytes(),saved)
         self.assertEqual(self.go("versions")["versions"],[1,2])
 
+    def test_cast_requires_registered_characters(self):
+        for ids in ("LEAD",["unknown"],[{}]):
+            with self.assertRaisesRegex(ValueError,"同场人物"):
+                self.go("outline",ch=2,cast_ids=ids,**self.plan)
+        self.go("outline",ch=2,cast_ids=["LEAD","LEAD"],**self.plan)
+        self.assertEqual(self.send(self.url)["ledger"]["chapter_plans"]["2"]["cast_ids"],[])
+
     def test_bad_order_is_not_saved(self):
         for order in ["亮印","印章 → 旧印章","看图 → 亮印 → 收据","看图| → 亮印","看图|旧印 → 旧印章",123]:
             with self.assertRaises(ValueError):

@@ -7,6 +7,7 @@ from pathlib import Path
 from statistics import median
 
 from .ledger import load_ledger
+from . import voices
 from .linter import compute_style_fingerprint, split_body_paragraphs
 from .storage import guard, put
 
@@ -136,8 +137,7 @@ def select_notes(book, ledger, plan):
 
 
 def recent_texts(book, ledger, plan):
-    ids = sorted(n for n in ledger.settled_chapters if n < plan.ch)[-5:]
-    return [(n,_chapter(book,n)) for n in ids]
+    return voices.history_before(book,ledger,plan.ch)
 
 
 def draft_checks(book, ledger, plan, draft, history=None):
@@ -169,8 +169,11 @@ def review_brief(book, ledger, plan, draft, *, checks=None, history=None):
         for key, label in METRICS.items():
             fmt = ".1%" if key.endswith("ratio") else ".1f"
             lines.append(f"{label} {fp[key]:{fmt}} / {median(m[key] for m in metrics):{fmt}}")
-    from .editorial import review as editorial_review, voice_examples
-    lines.extend(voice_examples(draft,[c.name for c in ledger.characters.values()],history))
+    from .editorial import review as editorial_review
+    names = [c.name for c in ledger.characters.values()]
+    present = {who for _,who,_,_ in voices.turns(split_body_paragraphs(draft),names)}
+    cards = voices.profiles(history,names)
+    lines.extend(voices.editor_lines({n:cards[n] for n in names if n in cards and n in present},limit=5))
     lines.extend(review or ["当前场景暂无可核验的文风观察。"])
     lines.extend(editorial_review(book, ledger, plan, draft))
     return "\n".join(lines)

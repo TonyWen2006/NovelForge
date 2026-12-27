@@ -14,6 +14,7 @@ from .portrait import draft_checks, recent_texts, review_brief
 from .repetition import check_cross_chapter_repetition
 from .storage import atomic, guard, put
 from .revisions import compare_revisions
+from . import voices
 
 
 def _plain(value):
@@ -43,6 +44,10 @@ def _outline(book,ledger,ch,data):
     pov = data.get("pov","")
     if pov and pov not in ledger.characters:
         raise ValueError("视角人物不存在")
+    cast = data.get("cast_ids",[])
+    if not isinstance(cast,list) or any(not isinstance(cid,str) or cid not in ledger.characters for cid in cast):
+        raise ValueError("同场人物必须是已登记的角色")
+    cast = [cid for cid in dict.fromkeys(cast) if cid!=pov]
     lo, hi = int(data["min"]),int(data["max"])
     ids = data.get("threads",[])
     if not isinstance(ids,list) or any(i not in ledger.foreshadowings and i not in ledger.planned_threads for i in ids):
@@ -55,7 +60,7 @@ def _outline(book,ledger,ch,data):
         raise ValueError("请逐行输入先后顺序")
     checks = [[_plain(part) for part in line.replace("->","→").split("→")]
               for line in order.splitlines() if line.strip()]
-    plan = ChapterPlan(ch,_plain(data["title"]),_plain(data["goal"]),pov_id=pov,
+    plan = ChapterPlan(ch,_plain(data["title"]),_plain(data["goal"]),pov_id=pov,cast_ids=cast,
                        target_min_cjk=lo,target_max_cjk=hi,beats=beats,order_checks=checks,
                        hook={"type":data["hook_type"],"text":_plain(data["hook"])})
     upsert_chapter_plan(book,plan,expected_revision=data["revision"])
@@ -100,11 +105,19 @@ def handle(book,data):
     if op=="outline":
         return _outline(book,ledger,ch,data)
     next_ch = max(ledger.settled_chapters,default=0)+1
-    if op=="planning" and ch==next_ch:
+    if op in ("voices","planning") and ch==next_ch:
+        cards = voices.profiles(voices.history_before(book,ledger,ch),
+                                [c.name for c in ledger.characters.values()])
+        if op=="voices":
+            return {"voices":"\n".join(voices.editor_lines(cards)) or "尚无可归属的定稿对白。"}
+        guidance = voices.editor_lines(cards,examples=False,limit=8)
+        if guidance:
+            guidance.append("策划时分别写出人物想问到什么、打算避开什么，别让两人轮流复述线索。")
         pending = [f"{f.id} {f.question}" for f in ledger.foreshadowings.values()
                    if f.status in {"planted","advancing","partial_payoff"}]
         return {"task":f"为《{ledger.project_name}》第{ch}章设计三种因果走向。每种给出章名、人物目标、每行一个场景、章末钩子和关联伏笔 ID。禁止代写正文，不强行回收。\n"
                 + "人物与目标\n" + "\n".join(f"{c.name} {c.core_trait} {c.goal}" for c in ledger.characters.values())
+                + "\n" + "\n".join(guidance)
                 + "\n前章收束\n"+_load_previous_chapter_tail(book,ch-1)+"\n未解线索\n"+"\n".join(pending)}
     plan = ledger.chapter_plans.get(ch)
     if not plan:

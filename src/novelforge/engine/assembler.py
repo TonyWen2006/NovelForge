@@ -20,6 +20,7 @@ from .ledger import load_ledger, load_style_profile
 from .linter import LintReport, split_body_paragraphs
 from .repetition import recommend_due_callbacks
 from .portrait import select_notes
+from . import voices
 from .continuity import known_before
 
 CHAPTER_SPLIT_RE = re.compile(
@@ -162,6 +163,13 @@ def assemble_chapter_prompt(project_dir: Path, ch: int) -> Path:
 
     exemplar = style.exemplars.get(primary_scene_type, "")
     _, style_cues = select_notes(project_dir, ledger, plan)
+    speech = []
+    if cast:
+        cards = voices.profiles(voices.history_before(project_dir,ledger,ch),
+                                [c.name for c in ledger.characters.values()])
+        speech = voices.writer_lines(cards,{c.name for c in people})
+        if speech:
+            preview["voice_cues"] = speech
     sections = [
         (f"第{ch}章 {plan.title}", [f"请只写正文，首行保留章名。目标 {plan.target_min_cjk}–{plan.target_max_cjk} 汉字（不计章名、标点和阿拉伯数字）。",
                                   plan.goal, *decision_lines]),
@@ -176,6 +184,7 @@ def assemble_chapter_prompt(project_dir: Path, ch: int) -> Path:
         ("场景意图 · 让前一个选择引出后果，可合并场景，勿逐条复述", beat_lines),
         ("收束", [plan.hook.get("text","")]),
         ("语感", [style.rules_markdown, "人物先得到线索，才能据此行动。对白里各人有各人的打算。读者能从动作或答非所问中看出的意思，留给读者。"]),
+        ("人物说话习惯 · 结合对方身份和当下目的取舍，不强加口头禅", speech),
         ("本章写法建议 · 按需取舍", style_cues),
         ("同场景参考 · 不复写内容", [exemplar] if exemplar else []),
         ("本书避免使用的时代错位词", ["、".join(style.era_blacklist)] if style.era_blacklist else []),

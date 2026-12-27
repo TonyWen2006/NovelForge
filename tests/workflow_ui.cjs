@@ -27,6 +27,9 @@ const assert = require("node:assert/strict");
     await run("outline");
     assert.match(el("toast").textContent,/计划已保存/);
   }
+  await run("voices");
+  assert.equal(el("workVoices").hidden,false);
+  assert.match(el("workVoiceText").textContent,/尚无可归属/);
   await run("write");
   assert.match(el("workTask").textContent,/开锁匠/);
   fill({workDraft:"第一章 验锁\n徐初敲了三下门。门从里面开了。"});
@@ -53,6 +56,8 @@ const assert = require("node:assert/strict");
   assert.equal(Number(el("workChapter").value),2,el("workStatus").textContent);
   assert.match(el("workTask").textContent,/第2章/);
   assert.equal(el("workDraft").value,"");
+  assert.equal(el("workVoices").hidden,true);
+  assert.equal(el("workVoiceText").textContent,"");
   assert.equal(el("workKeep").value,"");
   fill({workDraft:"门从里面开了。徐初才敲了三下门。"});
   await run("save");
