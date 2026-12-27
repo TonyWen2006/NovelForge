@@ -72,7 +72,44 @@ class Continuity(unittest.TestCase):
         return dict(event_id=ident,start_minute=start,end_minute=end,participant_ids=["CHAR-AFU"],
                     location=place,relative_time="夜间",summary="见面",evidence_level=level)
 
+    def test_previous_time_is_witness_only(self):
+        from dataclasses import replace
+        import json
+        ledger = load_ledger(self.book)
+        event = ledger.timeline[-1]
+        for i, fields in enumerate([dict(accessibility="restricted"), dict(participant_ids=[]),
+                                    dict(participant_ids=["CHAR-AFU"]), dict(evidence_level="reported"),
+                                    dict(chapter=2), dict(chapter=4)]):
+            ledger.timeline.append(replace(event, event_id=f"H{i}", location="隐蔽地点", **fields))
+        event.summary = "不应透露的旁观者判断"
+        save_ledger(self.book, ledger)
+        path = assemble_chapter_prompt(self.book, 4)
+        packet = path.read_text("utf8")
+        self.assertIn("收表次日午后 · 白桦街旧址", packet)
+        self.assertNotIn("隐蔽地点", packet)
+        self.assertNotIn(event.summary, packet)
+        self.assertEqual(json.loads(path.with_suffix(".context.json").read_text("utf8"))["timeline"],
+                         ["TIME-SY-03"])
+
+    def test_writer_cues_are_advisory(self):
+        from novelforge.engine.editorial import scene_checks
+        def check(body):
+            return scene_checks("第四章 过手\n\n" + body, [], [], {}, [])
+        self.assertEqual(check("他把账单留在桌上。"), [])
+        issues = check("他没动。\n\n他把判断留在句尾。又把判断留在句尾。")
+        self.assertEqual(len(issues), 1)
+        self.assertIn("第2段「把判断留在句尾」", issues[0])
+
+    def test_patch_budget_stays_in_narrow_range(self):
+        from novelforge.engine.assembler import assemble_surgical_patch_prompt
+        from novelforge.engine.linter import LintReport
+        for n, expected in [(990, "净增加约 15"), (1020, "净压缩约 15"), (1000, "保持总汉字数")]:
+            task = assemble_surgical_patch_prompt("文"*n, LintReport(False,n,1),
+                                                  min_cjk=1000,max_cjk=1010)
+            self.assertIn(expected, task)
+
     def test_time_collision_and_adjacency(self):
+        initial = len(load_ledger(self.book).timeline)
         self.commit(timeline=[self.event("T1",20,40)])
         before = self.path.read_bytes()
         with self.assertRaisesRegex(ValueError,"T1.*T2"):
@@ -82,7 +119,7 @@ class Continuity(unittest.TestCase):
         self.assertFalse((self.book/"chapters/settled/ch_005.md").exists())
         self.commit(5,timeline=[self.event("T2",40,50,"铺子"),self.event("T3",25,30,"家","reported"),
                                 self.event("T4",1,5,"家")])
-        self.assertEqual(len(load_ledger(self.book).timeline),4)
+        self.assertEqual(len(load_ledger(self.book).timeline),initial+4)
 
     def test_bad_updates(self):
         for data in [dict(characters=[dict(char_id="CHAR-AFU",relations={"UNKNOWN":"友好"})]),

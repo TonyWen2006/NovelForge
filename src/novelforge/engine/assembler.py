@@ -170,10 +170,25 @@ def assemble_chapter_prompt(project_dir: Path, ch: int) -> Path:
         speech = voices.writer_lines(cards,{c.name for c in people})
         if speech:
             preview["voice_cues"] = speech
+    # Event summaries may include other characters' private knowledge.
+    times = []
+    if pov:
+        for event in reversed(ledger.timeline):
+            if (event.chapter == ch - 1 and event.accessibility == "public"
+                    and event.evidence_level == "witnessed" and pov.char_id in event.participant_ids
+                    and event.relative_time.strip() and event.location.strip()):
+                times.append(event)
+                if len(times) == 2:
+                    break
+        times.reverse()
+    if times:
+        preview["timeline"] = [t.event_id for t in times]
     sections = [
         (f"第{ch}章 {plan.title}", [f"请只写正文，首行保留章名。目标 {plan.target_min_cjk}–{plan.target_max_cjk} 汉字（不计章名、标点和阿拉伯数字）。",
                                   plan.goal, *decision_lines]),
         ("前章收束", [prev_tail]),
+        ("前章亲历时地 · 时间相对前章，换日或入夜需交代过渡，不重演章尾",
+         [f"{t.relative_time[:64]} · {t.location[:64]}" for t in times]),
         ("视角与在场人物" if cast else "人物背景（不代表在场）", char_lines),
         ("道具 · 封闭物只写可感知的信息", item_lines),
         ("生效规则", rule_lines),
@@ -183,7 +198,7 @@ def assemble_chapter_prompt(project_dir: Path, ch: int) -> Path:
         ("未解问题 · 不提前揭底", f_lines),
         ("场景意图 · 让前一个选择引出后果，可合并场景，勿逐条复述", beat_lines),
         ("收束", [plan.hook.get("text","")]),
-        ("语感", [style.rules_markdown, "人物先得到线索，才能据此行动。对白里各人有各人的打算。读者能从动作或答非所问中看出的意思，留给读者。"]),
+        ("语感", [style.rules_markdown, "写法提示不进入叙述或对白。人物先得到线索，才能据此行动。对白里各人有各人的打算。读者能从动作或答非所问中看出的意思，留给读者。"]),
         ("人物说话习惯 · 结合对方身份和当下目的取舍，不强加口头禅", speech),
         ("本章写法建议 · 按需取舍", style_cues),
         ("同场景参考 · 不复写内容", [exemplar] if exemplar else []),
@@ -215,11 +230,12 @@ def assemble_surgical_patch_prompt(
     for note in editorial_notes or []:
         issues_md.append(f"- **[总编审稿意见]** {note}")
 
+    target = (min_cjk + max_cjk) // 2
     delta_hint = "保持总汉字数基本不变"
     if lint_report.cjk_count < min_cjk:
-        delta_hint = f"当前正文仅 {lint_report.cjk_count} 汉字，请通过局部细节扩写净增加约 {min_cjk - lint_report.cjk_count + 60} 汉字（目标区间 {min_cjk}–{max_cjk}）"
+        delta_hint = f"当前正文仅 {lint_report.cjk_count} 汉字，请通过局部细节扩写净增加约 {target - lint_report.cjk_count} 汉字（目标区间 {min_cjk}–{max_cjk}）"
     elif lint_report.cjk_count > max_cjk:
-        delta_hint = f"当前正文 {lint_report.cjk_count} 汉字超限，请通过删减冗余修饰净压缩约 {lint_report.cjk_count - max_cjk + 60} 汉字（目标区间 {min_cjk}–{max_cjk}）"
+        delta_hint = f"当前正文 {lint_report.cjk_count} 汉字超限，请通过删减冗余修饰净压缩约 {lint_report.cjk_count - target} 汉字（目标区间 {min_cjk}–{max_cjk}）"
 
     return f"""你现在执行 **NovelForge v2 手术刀式局部精修（NF-PATCH-01）**。
 严禁重写全文！必须保留原文 85% 以上的优秀句子与段落节奏，只针对下方列出的问题输出**精确唯一锚点替换 JSON 数组**。
@@ -228,7 +244,7 @@ def assemble_surgical_patch_prompt(
 {chr(10).join(issues_md) if issues_md else "- （无代码硬伤，请按审稿要求微调）"}
 
 ### 2. 字数净增减预算（NF-LENGTH-01）
-- {delta_hint}。
+- {delta_hint}。按所有替换后正文与原文的汉字数之差计算，替换掉的原字数须扣除。
 - 修复时严禁重新引入禁用 AI 套话、英文单词或时代穿帮词！
 
 ### 3. 输出格式要求（仅输出一个 ```json 代码块，供 `nf patch` 事务式应用）

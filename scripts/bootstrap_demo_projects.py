@@ -202,6 +202,20 @@ def bootstrap_all() -> None:
                     {"id":"EV-07","source":"沈砚现场观察","level":"witnessed","claim":"残木牌背面为左缺口方框，内有两道斜短杠。沈砚只手绘临摹，没拿木牌，门牌号码不完整。"},
                     {"id":"EV-08","source":"阿福回忆","level":"reported","claim":"旧收货暗记开口朝右，还需查验。"}
                 ],
+                "timeline": [
+                    {
+                        "event_id": "TIME-SY-03",
+                        "relative_time": "收表次日午后",
+                        "location": "白桦街旧址",
+                        "summary": "沈砚临摹残木牌暗记，随后与阿福分头行动。",
+                        "accessibility": "public",
+                        "evidence_level": "witnessed",
+                        "participant_ids": [
+                            "CHAR-SHEN",
+                            "CHAR-AFU"
+                        ]
+                    }
+                ],
                 "foreshadowing_updates": [
                     {
                         "id": "F-01",

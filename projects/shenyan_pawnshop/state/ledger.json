@@ -179,7 +179,23 @@
       "chapter": 3
     }
   },
-  "timeline": [],
+  "timeline": [
+    {
+      "event_id": "TIME-SY-03",
+      "chapter": 3,
+      "relative_time": "收表次日午后",
+      "location": "白桦街旧址",
+      "summary": "沈砚临摹残木牌暗记，随后与阿福分头行动。",
+      "accessibility": "public",
+      "evidence_level": "witnessed",
+      "participant_ids": [
+        "CHAR-SHEN",
+        "CHAR-AFU"
+      ],
+      "start_minute": null,
+      "end_minute": null
+    }
+  ],
   "foreshadowings": {
     "F-01": {
       "id": "F-01",

@@ -91,7 +91,7 @@ def profiles(history, names):
             for chapter,index,_,_ in questions:
                 evidence[chapter,index]+=1
             if not cues:
-                cues.append("遇到疑点时，可把判断留在问句里，让对方回应")
+                cues.append("有疑点就问一处对方能核实的细节，等他开口")
         calls = defaultdict(set)
         for ch,_,line,_ in samples:
             if m:=VOCATIVE.match(line):

@@ -20,6 +20,7 @@ BRIDGE = re.compile(r"^(?:然而[，,]?)?(就在这时|与此同时|另一边|�
 EXPLAIN = re.compile(r"(?:^|[。！？])(?:这(?:也|就)?(?:足以)?说明|这意味着|显然[，,]|很明显[，,]|由此可见)")
 ACTION = re.compile(r"发抖|颤抖|攥紧|咬紧|躲开|后退|避开|捂住|不敢|低下头|握紧|扭过头")
 EMOTION = re.compile(r"害怕|恐惧|紧张|愤怒|心虚|慌乱|不安|害羞|悲伤")
+WRITING_CUE = re.compile(r"(?:把|将)判断留在(?:句尾|问句里)|推动剧情发展|贴身第三人称|本章写法建议|按分镜推进")
 QUOTED = re.compile(r"“[^”]*”|「[^」]*」|『[^』]*』")
 
 
@@ -51,6 +52,13 @@ def scene_findings(draft, names, history, exemplars, order_checks, *, limit=5):
     """Flag textual evidence for human review, never infer intent from first mentions."""
     paras = split_body_paragraphs(draft)
     flags = []
+    leaks = set()
+    for i, para in enumerate(paras, 1):
+        for match in WRITING_CUE.finditer(para):
+            phrase = match[0]
+            if phrase not in leaks:
+                leaks.add(phrase)
+                flags.append((("cue", phrase), f"写法提示疑似入文 · 第{i}段「{phrase}」。核对是否误抄写作要求，若是人物在谈写作可保留。"))
     for trigger, action in order_checks:
         def first(options):
             terms = options.split("|")
