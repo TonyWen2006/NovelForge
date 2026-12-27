@@ -9,18 +9,43 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from novelforge.engine.assembler import assemble_chapter_prompt
 from novelforge.engine.index import search_project
-from novelforge.engine.ledger import init_project, load_ledger, settle_chapter, upsert_chapter_plan
+from novelforge.engine.ledger import init_project, load_ledger, save_ledger, settle_chapter, upsert_chapter_plan
 from novelforge.schemas.state import BeatPlan, ChapterPlan
 
 
-def exercise(book, count):
+def preload_history(book, count):
+    """Construct a large existing book, then exercise the real continuation path."""
+    from novelforge.schemas.state import CharacterState, EvidenceClaim, ForeshadowingEntry, TimelineEvent
+    ledger = load_ledger(book)
+    known = []
+    ledger.characters["A"] = CharacterState("A","甲","主角","谨慎",last_updated_ch=count)
+    ledger.evidence["S"] = EvidenceClaim("S","旁人","reported","不可见秘密",1)
+    ledger.foreshadowings["F1"] = ForeshadowingEntry("F1","谁签收了？",1,"核对",evidence_refs=["E1"])
+    for ch in range(1,count+1):
+        ledger.chapter_plans[ch] = ChapterPlan(ch,"交接","查明来历",pov_id="A",status="settled")
+        ledger.settled_chapters.append(ch)
+        ledger.timeline.append(TimelineEvent(f"T{ch}",ch,"上午","铺子","交接",
+                                             participant_ids=["A"],start_minute=ch*60,end_minute=ch*60+5))
+        eid = f"E{ch}"
+        known.append(eid)
+        ledger.evidence[eid] = EvidenceClaim(eid,"交接单","recorded","远期原始凭据" if ch==1 else f"记录第{ch}笔",ch)
+        dest = book/"chapters/settled"/f"ch_{ch:03d}.md"
+        dest.write_text(f"第{ch}章 交接\n\n"+("账"*2500)+f"\n\n凭证编号{ch}。",encoding="utf8")
+    ledger.characters["A"].known_evidence_ids = known
+    save_ledger(book, ledger)
+    return known
+
+
+def exercise(book, count, preload=0):
     if count < 12:
         raise ValueError("At least 12 chapters required")
     start = time.perf_counter()
     init_project(book, "跨章召回测试")
-    known = []
+    if not 0 <= preload <= count - 2:
+        raise ValueError("Leave at least two chapters for live continuation")
+    known = preload_history(book,preload) if preload else []
     largest = 0
-    for ch in range(1, count + 1):
+    for ch in range(preload+1, count + 1):
         beat = BeatPlan("B", 1, 2500, "hard_cut", "本章主场景", "核对记录",
                         foreshadowing_refs=["F1"] if ch in (1, count) else [])
         plan = ChapterPlan(ch, "交接", "查明来历", pov_id="A" if ch > 1 else "", beats=[beat])
@@ -53,11 +78,13 @@ def exercise(book, count):
         raise AssertionError("Chapter sequence broken")
     if not search_project(book, "远期原始凭据", doc_type="evidence"):
         raise AssertionError("Early evidence missing from search")
-    return {"chapters":count, "max_prompt_chars":largest, "seconds":round(time.perf_counter()-start, 2)}
+    return {"chapters":count, "preloaded":preload, "settled_in_run":count-preload, "max_prompt_chars":largest, "seconds":round(time.perf_counter()-start, 2)}
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--chapters", type=int, default=100)
+    parser.add_argument("--preload", type=int, default=0)
+    args = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
-        print(json.dumps(exercise(Path(tmp), parser.parse_args().chapters)))
+        print(json.dumps(exercise(Path(tmp), args.chapters, args.preload)))

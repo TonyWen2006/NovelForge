@@ -1,0 +1,126 @@
+"""Continuity checks use temporary copies of a pre-history-format book."""
+import tempfile
+import unittest
+from pathlib import Path
+
+from scripts.audit_snapshot import clone
+from novelforge.engine.assembler import assemble_chapter_prompt
+from novelforge.engine.ledger import settle_chapter, load_ledger, save_ledger
+from novelforge.engine.repetition import recommend_due_callbacks
+from novelforge.schemas.state import ChapterPlan
+
+
+class Continuity(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.book = clone(Path(directory.name), "test")
+        self.path = self.book / "state/ledger.json"
+        self.draft = self.book / "draft.md"
+        self.draft.write_text("第四章 过手\n\n沈砚把表交给阿福。", encoding="utf8")
+
+    def commit(self,ch=4,**delta):
+        return settle_chapter(self.book,ch,self.draft,delta)
+
+    def test_preview_and_history(self):
+        before = self.path.read_bytes()
+        data = dict(items=[dict(item_id="ITEM-WATCH",holder="阿福",open_state="locked")],
+                    characters=[dict(char_id="CHAR-AFU",learned_evidence_ids=["E9"],
+                                     relations={"CHAR-SHEN":"存疑"})],
+                    evidence=[dict(id="E9",claim="亲眼看见",source="当场",level="witnessed")],
+                    foreshadowing_updates=[dict(id="F-01",action="partial_payoff")])
+        preview = settle_chapter(self.book,4,self.draft,data,dry_run=True)
+        self.assertEqual(before,self.path.read_bytes())
+        self.assertFalse((self.book/"chapters/settled/ch_004.md").exists())
+        settle_chapter(self.book,4,self.draft,data,expected_revision=preview["revision"])
+        ledger = load_ledger(self.book)
+        self.assertEqual(preview["changes"],ledger.changes)
+        self.assertEqual({"knowledge","relation","item","thread"},{r["kind"] for r in ledger.changes})
+        holder = next(r for r in ledger.changes if r["field"]=="holder")
+        self.assertEqual((holder["before"],holder["after"]),("沈砚","阿福"))
+        self.assertEqual(ledger.items["ITEM-WATCH"].name,"黄铜怀表")
+        self.assertEqual(ledger.characters["CHAR-SHEN"].relations,{})
+        with self.assertRaises(ValueError):
+            self.commit(5,foreshadowing_updates=[dict(id="F-01",action="partial_payoff")])
+        self.commit(5,foreshadowing_updates=[dict(id="F-01",action="payoff")])
+        self.assertEqual(load_ledger(self.book).foreshadowings["F-01"].resolved_ch,5)
+
+    def test_direction_and_visibility(self):
+        self.commit(characters=[
+            dict(char_id="CHAR-AFU",relations={"CHAR-SHEN":"不可泄露的怀疑"}),
+            dict(char_id="CHAR-SHEN",relations={"CHAR-AFU":"信任","X":"陌生人"}),
+            dict(char_id="X",name="路人")],
+            items=[dict(item_id="H",name="暗袋钥匙",holder="阿福",visible_to=[])])
+        self.commit(5,characters=[dict(char_id="CHAR-SHEN",relations={"X":None},
+                                       learned_evidence_ids=["EV-01"])])
+        ledger = load_ledger(self.book)
+        self.assertEqual(ledger.characters["CHAR-SHEN"].relations,{"CHAR-AFU":"信任"})
+        self.assertEqual(len(ledger.characters["CHAR-SHEN"].known_evidence_ids),8)
+        ledger.chapter_plans[6]=ChapterPlan(6,"试探","问价",pov_id="CHAR-SHEN",cast_ids=["CHAR-AFU"])
+        save_ledger(self.book,ledger)
+        def packet():
+            return assemble_chapter_prompt(self.book,6).read_text("utf8")
+        text = packet()
+        self.assertIn("信任",text)
+        self.assertNotIn("不可泄露的怀疑",text)
+        self.assertNotIn("暗袋钥匙",text)
+        ledger.items["H"].visible_to=["CHAR-SHEN"]
+        save_ledger(self.book,ledger)
+        self.assertIn("暗袋钥匙",packet())
+
+    def event(self,ident,start,end,place="码头",level="witnessed"):
+        return dict(event_id=ident,start_minute=start,end_minute=end,participant_ids=["CHAR-AFU"],
+                    location=place,relative_time="夜间",summary="见面",evidence_level=level)
+
+    def test_time_collision_and_adjacency(self):
+        self.commit(timeline=[self.event("T1",20,40)])
+        before = self.path.read_bytes()
+        with self.assertRaisesRegex(ValueError,"T1.*T2"):
+            self.commit(5,items=[dict(item_id="ITEM-WATCH",holder="阿福")],
+                        timeline=[self.event("T2",39,50,"铺子")])
+        self.assertEqual(before,self.path.read_bytes())
+        self.assertFalse((self.book/"chapters/settled/ch_005.md").exists())
+        self.commit(5,timeline=[self.event("T2",40,50,"铺子"),self.event("T3",25,30,"家","reported"),
+                                self.event("T4",1,5,"家")])
+        self.assertEqual(len(load_ledger(self.book).timeline),4)
+
+    def test_bad_updates(self):
+        for data in [dict(characters=[dict(char_id="CHAR-AFU",relations={"UNKNOWN":"友好"})]),
+                     dict(characters=[dict(char_id="CHAR-AFU",learned_evidence_ids=["missing"])]),
+                     dict(items=[dict(item_id="ITEM-WATCH",visible_to=["UNKNOWN"])]),
+                     dict(timeline=[self.event("T",20,20)]),
+                     dict(timeline=[self.event("T",1,None)]),
+                     dict(timeline=[self.event("T",20,30),self.event("U",22,24,"铺子")])]:
+            with self.subTest(data=data),self.assertRaises(ValueError):
+                self.commit(**data)
+
+    def test_full_idle_chapters(self):
+        ledger = load_ledger(self.book)
+        def due(ch):
+            return recommend_due_callbacks(self.book,ledger,ChapterPlan(ch,"测试","测试"),overdue_gap=3)
+        self.assertFalse(due(6))
+        self.assertTrue(due(7))
+
+    def test_on_demand(self):
+        from threading import Thread
+        from urllib.request import urlopen
+        from urllib.error import HTTPError
+        from novelforge.server import create_studio_server
+        import json
+        server = create_studio_server(self.book.parent, port=0)
+        self.addCleanup(server.server_close)
+        Thread(target=server.serve_forever,daemon=True).start()
+        self.addCleanup(server.shutdown)
+        def get(route):
+            with urlopen(f"http://127.0.0.1:{server.server_port}/api/projects/test"+route,timeout=5) as r:
+                return json.load(r)
+        self.assertNotIn("settled_manuscripts",get(""))
+        self.assertEqual(get("/manuscript?ch=1")["text"],
+                         (self.book/"chapters/settled/ch_001.md").read_text(encoding="utf8"))
+        with self.assertRaises(HTTPError):
+            get("/manuscript?ch=4")
+
+    def test_preloaded_history(self):
+        from scripts.long_run import exercise
+        result = exercise(self.book.parent / "history",15,12)
+        self.assertEqual(result["settled_in_run"],3)

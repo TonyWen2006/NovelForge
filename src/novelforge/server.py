@@ -77,18 +77,12 @@ def get_project_snapshot(projects_root: Path, project_id: str) -> dict[str, Any]
         for pf in sorted(prop_dir.glob("*.json")):
             proposals.append(json.loads(pf.read_text(encoding="utf-8")))
 
-    settled_texts: dict[str, str] = {}
-    settled_dir = proj_dir / "chapters" / "settled"
-    if settled_dir.exists():
-        for cf in sorted(settled_dir.glob("ch_*.md")):
-            settled_texts[cf.stem] = cf.read_text(encoding="utf-8")
-
     return {
         "project_id": proj_dir.name,
         "ledger": ledger.to_dict(),
         "active_style": style.to_dict(),
         "branch_proposals": proposals,
-        "settled_manuscripts": settled_texts,
+        "manuscripts_on_demand": True,
     }
 
 
@@ -143,6 +137,15 @@ def make_studio_handler(projects_root: Path) -> type[BaseHTTPRequestHandler]:
                 if len(parts) == 3 and parts[0] == "api" and parts[1] == "projects":
                     snap = get_project_snapshot(projects_root, parts[2])
                     self._send_json(HTTPStatus.OK, {"ok": True, **snap})
+                    return
+
+                if len(parts) == 4 and parts[:2] == ["api", "projects"] and parts[3] == "manuscript":
+                    proj_dir = _resolve_project_dir(projects_root, parts[2])
+                    ch = int(qs["ch"][0])
+                    if ch not in load_ledger(proj_dir).settled_chapters:
+                        raise ValueError("只能读取已结算章节")
+                    source = proj_dir / "chapters/settled" / f"ch_{ch:03d}.md"
+                    self._send_json(HTTPStatus.OK, {"ok": True, "ch":ch, "text":source.read_text("utf8")})
                     return
 
                 # /api/projects/<id>/search?q=...

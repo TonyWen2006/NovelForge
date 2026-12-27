@@ -259,6 +259,19 @@
       <div class="toolbar">
         <button class="ghost" onclick="triggerOutlineCascade()">模拟中途改大纲级联失效 (outline-change)</button>
       </div>
+      <div class="card">
+        <h3>连续性记录</h3>
+        <div class="toolbar">
+          <select id="changeKind" onchange="showChanges()" aria-label="变化类型">
+            <option value="">全部变化</option><option value="relation">人物关系</option>
+            <option value="knowledge">知情范围</option><option value="item">道具流转</option>
+            <option value="thread">伏笔</option><option value="time">故事时间</option>
+          </select>
+          <input type="search" id="changeQuery" placeholder="姓名、编号、地点或第4章" oninput="showChanges()">
+          <span id="changeCount" class="muted"></span>
+        </div>
+        <pre id="changeRows"></pre>
+      </div>
       <div class="grid grid-3" id="ledgerCards"></div>
     </section>
 
@@ -512,6 +525,8 @@
       if (projectId !== currentProjectId) {
         field("editedDraft").value = "";
         clearReferences();
+        document.getElementById("changeQuery").value = "";
+        document.getElementById("changeKind").value = "";
         for (const id of ["draftInput","editorNote"]) document.getElementById(id).value = "";
         for (const id of ["patchPromptOutput","diagnostics","lintSummary"])
           document.getElementById(id).textContent = "";
@@ -533,7 +548,34 @@
       renderAll();
     }
 
+    function showChanges() {
+      const L = currentSnapshot.ledger;
+      const kind = document.getElementById("changeKind").value;
+      const query = document.getElementById("changeQuery").value.trim().toLowerCase();
+      const names = {relation:"关系",knowledge:"知情",item:"道具",thread:"伏笔",time:"时间"};
+      const labels = {holder:"持有人",location:"位置",condition:"状态",open_state:"开合",
+                      advance:"推进",status:"阶段"};
+      const who = key => L.characters[key]?.name ? L.characters[key].name+" ("+key+")" : key;
+      const display = x => x == null ? "无" : x===true ? "已知" : x===false ? "未知" : String(x);
+      const rows = (L.changes || []).map(c=>{
+        const subject = c.kind==="item" ? (L.items[c.subject]?.name || "")+" "+c.subject : who(c.subject);
+        const target = c.kind==="relation" ? who(c.field) : (labels[c.field] || c.field);
+        return {ch:c.ch,kind:c.kind,line:subject+" · "+target+" · "+display(c.before)+" → "+display(c.after)};
+      });
+      for (const t of L.timeline || []) {
+        const range = t.start_minute == null ? "" : " ["+t.start_minute+","+t.end_minute+") 分";
+        rows.push({ch:t.chapter,kind:"time",line:[t.event_id,t.relative_time+range,t.location,
+          (t.participant_ids||[]).map(who).join("、"),t.summary,t.evidence_level].filter(Boolean).join(" · ")});
+      }
+      const hits = rows.filter(r=>!kind || r.kind===kind).sort((a,b)=>b.ch-a.ch)
+        .map(r=>"第"+r.ch+"章 · "+names[r.kind]+" · "+r.line).filter(s=>s.toLowerCase().includes(query));
+      document.getElementById("changeCount").textContent = hits.length+" 条，最多显示最近 100 条";
+      document.getElementById("changeRows").textContent = hits.slice(0,100).join("\n") ||
+        "暂无匹配记录。旧账本从下次结算起记录变化。";
+    }
+
     function renderAll() {
+      showChanges();
       const L = currentSnapshot.ledger;
       document.getElementById("autonomySelect").value = String(L.default_autonomy || 2);
       const openConflicts = (L.conflict_tickets || []).filter(t => t.status === "open");
@@ -678,15 +720,25 @@
       notify(`第 ${ch} 章创作数据包已组装就绪！`);
     }
 
-    function loadSettledIntoLinter(ch) {
-      clearReview();
-      field("editedDraft").value = "";
-      const key = "ch_" + String(ch).padStart(3, "0");
-      document.getElementById("lintChapter").value = ch;
-      const txt = (currentSnapshot.settled_manuscripts || {})[key] || "";
-      document.getElementById("draftInput").value = txt;
-      document.querySelectorAll("nav.tabs button")[4].click();
-      runLinter();
+    let chapterRequest = 0;
+    async function loadSettledIntoLinter(ch) {
+      const seq = ++chapterRequest, project = currentProjectId;
+      const initial = [field("draftInput").value,field("editedDraft").value];
+      if (initial.some(Boolean) && !confirm("载入定稿将替换体检区的两份文本，继续吗？")) return;
+      try {
+        const res = await fetch("/api/projects/"+project+"/manuscript?ch="+ch);
+        const data = await res.json();
+        if (seq !== chapterRequest || project !== currentProjectId) return;
+        if (!data.ok) throw Error(data.error);
+        if (initial[0] !== field("draftInput").value || initial[1] !== field("editedDraft").value)
+          return notify("文本已变更，本次未替换");
+        clearReview();
+        field("editedDraft").value = "";
+        field("lintChapter").value = ch;
+        field("draftInput").value = data.text;
+        document.querySelectorAll("nav.tabs button")[4].click();
+        runLinter();
+      } catch(e) { notify(e.message); }
     }
 
     async function updateAutonomy(val) {

@@ -46,6 +46,37 @@
 - 在“从人工改稿记录偏好”中粘贴修改稿，对比后只勾选确实出于写作偏好而消失的提示。保存会替换该章记录，取消全部勾选并保存可清除。至少两个此前定稿章有相同确认时，当前审稿材料才会标注偏好。重复保存同一章不增加权重。
 - `styles/editorial.local.json` 只保存文风配置、版本、章号和类别，不保存两份正文，默认不进 Git。偏好只供审稿参考，不进入写作提示或硬性禁词表。
 
+### 连续性账本与入库预览
+
+工作台的账本页可按人物、章号、物品、伏笔或地点查记录。正文仅在载入定稿时按章读取。项目快照返回 `manuscripts_on_demand`，原有客户端请改用 `GET /api/projects/<id>/manuscript?ch=1`。旧项目自下一次结算开始记录变化，之前的流转不做推断。
+
+下面是一个虚构的第四章增量示例，字段仅用于说明，不代表演示书的实际剧情。
+
+```json
+{
+  "characters": [
+    {"char_id":"CHAR-SHEN","relations":{"CHAR-AFU":"开始信任"}},
+    {"char_id":"CHAR-AFU","learned_evidence_ids":["EV-01"]}
+  ],
+  "items": [
+    {"item_id":"ITEM-WATCH","holder":"阿福","open_state":"closed","visible_to":[]}
+  ],
+  "timeline": [
+    {"event_id":"T4","relative_time":"当晚","location":"码头","summary":"交接",
+     "participant_ids":["CHAR-AFU"],"start_minute":1300,"end_minute":1310}
+  ]
+}
+```
+
+- 关系按方向独立更新，使用角色 ID，值为 null 时解除。写作包只给出视角人物对在场角色的看法。learned_evidence_ids 追加证据，known_evidence_ids 替换完整列表，不能混用。
+- 道具 visible_to 可列出持有人以外的知情角色 ID。空数组表示仅持有人可见，null 恢复原筛选方式。该约束作用于道具卡，剧情描述、角色资源和前章原文仍需人工检查。
+- 仅当现场角色、同一时间原点的整数分钟区间和地点明确，且双方均为亲见或记录时，才拦截同人同时异地。区间含起点不含终点，可以倒叙。统一地点名称，避免别名误报。没有精确时刻时只填 relative_time，不自动推断路程。
+- 伏笔部分回收后可继续 advance 或最终 payoff。时间冲突、未知引用等错误会阻止整章写入。
+
+先用 `nf settle <书目录> --ch 4 --manuscript draft.md --delta-json delta.json --dry-run` 查看变更与 revision。确认后保持文件不变，把 --dry-run 换成 --expected-revision 和返回的版本号。版本号只校验账本，不验证外部输入文件是否被改动。
+
+长篇续写压测使用 `python scripts/long_run.py --chapters 1000 --preload 990` 构造 990 章历史并逐章续写结算 10 章。省略 --preload 才会从头逐章执行。测试使用合成文本及本地索引，不衡量模型创作质量。
+
 ## 核心特性（v0.1.0 – v0.3.0 已落地）
 
 - **纯 Python 3.11 标准库实现（零第三方依赖、MIT 开源协议）**：无需 `pip install` 任何外部包，自带 `nf.cmd` / `python -m novelforge.cli` 共 25 个确定性子命令与内置 Web 可视化服务器。

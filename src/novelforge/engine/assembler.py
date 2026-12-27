@@ -86,9 +86,14 @@ def assemble_chapter_prompt(project_dir: Path, ch: int) -> Path:
     char_lines = [f"{c.name} · {c.role} · {c.location} · {c.condition}" +
                   (f" · {c.core_trait} · {c.goal} · {', '.join(c.resources)}" if c == pov or not pov else "")
                   for c in people]
+    if pov:
+        char_lines.extend(f"{pov.name}对{c.name}的看法 · {pov.relations[c.char_id]}"
+                          for c in people if c.char_id in pov.relations)
     holders = {c.name for c in people} | cast
     items = [it for it in ledger.items.values() if it.last_updated_ch <= max(1,ch-1)
-             and (not cast or it.holder in holders)]
+             and (not cast or it.holder in holders)
+             and (it.visible_to is None or (pov and (it.holder in {pov.name,pov.char_id}
+                                                     or pov.char_id in it.visible_to)))]
     item_lines = [f"{it.name} · {it.holder} · {it.location} · {it.open_state} · {it.condition}" for it in items]
     known = set(pov.known_evidence_ids) if pov else set(ledger.evidence)
     eligible = {e.id:e for e in ledger.evidence.values() if e.chapter < ch and e.id in known}
@@ -106,8 +111,14 @@ def assemble_chapter_prompt(project_dir: Path, ch: int) -> Path:
                 ids.append(refs[offset])
         if len(ids) >= 8:
             break
-    ids.extend(e.id for e in sorted(eligible.values(), key=lambda e:-e.chapter) if e.id not in ids)
-    ids = ids[:max(8,len(plan.evidence_refs))]
+    budget = max(8,len(set(plan.evidence_refs)))
+    ids = ids[:budget]
+    if len(ids) < budget:
+        for e in sorted(eligible.values(), key=lambda e:-e.chapter):
+            if e.id not in ids:
+                ids.append(e.id)
+                if len(ids) == budget:
+                    break
     ev_lines = [f"{e.id} · 第{e.chapter}章 · {e.level} · {e.source} · {e.claim}" for e in map(eligible.get,ids)]
     stages = ["early","mid","late"]
     rules = [r for r in ledger.canon_rules.values() if stages.index(r.stage)<=stages.index(ledger.current_stage)

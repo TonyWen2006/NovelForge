@@ -83,6 +83,7 @@ class ItemState:
     condition: str = "normal"
     notes: str = ""
     last_updated_ch: int = 1
+    visible_to: list[str] | None = None
 
     def validate(self) -> list[str]:
         errors: list[str] = []
@@ -103,6 +104,7 @@ class ItemState:
             open_state=str(data.get("open_state", "n/a")),
             condition=str(data.get("condition", "normal")),
             notes=str(data.get("notes", "")),
+            visible_to=data.get("visible_to"),
             last_updated_ch=int(data.get("last_updated_ch", 1)),
         )
 
@@ -156,6 +158,9 @@ class TimelineEvent:
     summary: str
     accessibility: str = "public"  # public | restricted | locked_exterior_only | heard_only
     evidence_level: str = EvidenceLevel.WITNESSED.value
+    participant_ids: list[str] = field(default_factory=list)
+    start_minute: int | None = None
+    end_minute: int | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -170,6 +175,9 @@ class TimelineEvent:
             summary=str(data["summary"]),
             accessibility=str(data.get("accessibility", "public")),
             evidence_level=str(data.get("evidence_level", EvidenceLevel.WITNESSED.value)),
+            participant_ids=list(data.get("participant_ids", [])),
+            start_minute=data.get("start_minute"),
+            end_minute=data.get("end_minute"),
         )
 
 
@@ -430,6 +438,7 @@ class ProjectLedger:
     items: dict[str, ItemState] = field(default_factory=dict)
     evidence: dict[str, EvidenceClaim] = field(default_factory=dict)
     timeline: list[TimelineEvent] = field(default_factory=list)
+    changes: list[dict[str, Any]] = field(default_factory=list)
     foreshadowings: dict[str, ForeshadowingEntry] = field(default_factory=dict)
     chapter_plans: dict[int, ChapterPlan] = field(default_factory=dict)
     conflict_tickets: list[ConflictTicket] = field(default_factory=list)
@@ -451,6 +460,7 @@ class ProjectLedger:
             "items": {k: v.to_dict() for k, v in self.items.items()},
             "evidence": {k: v.to_dict() for k, v in self.evidence.items()},
             "timeline": [t.to_dict() for t in self.timeline],
+            "changes": self.changes,
             "foreshadowings": {k: v.to_dict() for k, v in self.foreshadowings.items()},
             "chapter_plans": {str(k): v.to_dict() for k, v in self.chapter_plans.items()},
             "conflict_tickets": [c.to_dict() for c in self.conflict_tickets],
@@ -474,6 +484,7 @@ class ProjectLedger:
             items={k: ItemState.from_dict(v) for k, v in data.get("items", {}).items()},
             evidence={k: EvidenceClaim.from_dict(v) for k, v in data.get("evidence", {}).items()},
             timeline=[TimelineEvent.from_dict(t) for t in data.get("timeline", [])],
+            changes=list(data.get("changes", [])),
             foreshadowings={k: ForeshadowingEntry.from_dict(v) for k, v in data.get("foreshadowings", {}).items()},
             chapter_plans={int(k): ChapterPlan.from_dict(v) for k, v in data.get("chapter_plans", {}).items()},
             conflict_tickets=[ConflictTicket.from_dict(c) for c in data.get("conflict_tickets", [])],

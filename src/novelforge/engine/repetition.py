@@ -209,14 +209,14 @@ def recommend_due_callbacks(
         last_touch_ch = max(
             [f_entry.plant_ch, f_entry.partial_payoff_ch or 0, *(int(a.get("ch", 0)) for a in f_entry.advances)]
         )
-        gap = plan.ch - last_touch_ch
+        gap = plan.ch - last_touch_ch - 1
         if gap >= overdue_gap:
             suggestions.append(
                 CallbackSuggestion(
                     callback_type="overdue_foreshadowing",
                     source_chapter=last_touch_ch,
                     ref_id=fid,
-                    trigger_reason=f"伏笔 {fid} 已连续 {gap} 章未推进/提及，可在合适时机顺带呼应以防读者遗忘",
+                    trigger_reason=f"伏笔 {fid} 已连续 {gap} 章未记录推进，可在合适时机顺带呼应以防读者遗忘",
                     historical_excerpt=f"{f_entry.question}（上次触及：第 {last_touch_ch} 章）",
                 )
             )

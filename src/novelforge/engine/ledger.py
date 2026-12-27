@@ -20,9 +20,9 @@ from ..schemas.state import (
     ForeshadowingStatus,
     ItemState,
     ProjectLedger,
-    TimelineEvent,
 )
 from .index import rebuild_index
+from .continuity import append_event, character_updates, record
 from .linter import DEFAULT_AI_CLICHES, DEFAULT_PREMODERN_ERA_BLACKLIST
 
 
@@ -134,6 +134,7 @@ def settle_chapter(
     force: bool = False,
     expected_revision: int | None = None,
     approved_bytes: bytes | None = None,
+    dry_run: bool = False,
 ) -> dict[str, Any]:
     """Settle an approved chapter manuscript as immutable canon and apply typed state deltas."""
     ledger = load_ledger(project_dir)
@@ -143,7 +144,8 @@ def settle_chapter(
         )
 
     settled_dest = project_dir / "chapters" / "settled" / f"ch_{ch:03d}.md"
-    settled_dest.parent.mkdir(parents=True, exist_ok=True)
+    changes_start = len(ledger.changes)
+    timeline_start = len(ledger.timeline)
     if expected_revision is not None and ledger.revision != expected_revision:
         raise RuntimeError("Approval expired")
     if ch < 1 or (ch in ledger.chapter_plans and ledger.chapter_plans[ch].status == "stale"):
@@ -175,6 +177,8 @@ def settle_chapter(
 
     # Apply typed state deltas
     payload = {} if delta is None else delta
+    if ch < max(ledger.settled_chapters) and force and (payload or referenced_rule_ids):
+        raise ValueError("不能将旧章的状态变化追加到最新账本，请先重放后续历史")
     allowed = {"characters", "items", "evidence", "timeline", "foreshadowing_updates"}
     if not isinstance(payload, dict) or payload.keys() - allowed:
         raise ValueError("Invalid delta")
@@ -190,9 +194,10 @@ def settle_chapter(
             seen.add(ident)
             if row.get("chapter", ch) != ch or row.get("last_updated_ch", ch) != ch:
                 raise ValueError("Chapter mismatch")
+    cast = set(ledger.characters) | {r["char_id"] for r in payload.get("characters", [])}
     for c_data in payload.get("characters", []):
         previous = ledger.characters.get(c_data["char_id"])
-        c_data = {**(previous.to_dict() if previous else {}), **c_data, "last_updated_ch": ch}
+        c_data = character_updates(ledger, ch, c_data, previous, cast)
         c_obj = CharacterState.from_dict(c_data)
         ledger.characters[c_obj.char_id] = c_obj
 
@@ -200,9 +205,17 @@ def settle_chapter(
         previous = ledger.items.get(i_data["item_id"])
         i_data = {**(previous.to_dict() if previous else {}), **i_data, "last_updated_ch": ch}
         i_obj = ItemState.from_dict(i_data)
+        visible = i_obj.visible_to
+        if visible is not None and (not isinstance(visible,list) or
+                any(not isinstance(cid,str) or cid not in cast for cid in visible)):
+            raise ValueError("道具可见范围含未知角色")
         errs = i_obj.validate()
         if errs:
             raise ValueError("; ".join(errs))
+        if previous and previous.last_updated_ch > ch:
+            raise ValueError("不能用旧章覆盖后续道具状态")
+        for key in ("holder","location","open_state","condition","visible_to"):
+            record(ledger,ch,"item",i_obj.item_id,key,getattr(previous,key,None),getattr(i_obj,key))
         ledger.items[i_obj.item_id] = i_obj
 
     for e_data in payload.get("evidence", []):
@@ -216,15 +229,12 @@ def settle_chapter(
         ledger.evidence[e_obj.id] = e_obj
 
     for change in payload.get("characters", []):
-        ids = change.get("known_evidence_ids", [])
-        if not isinstance(ids, list) or any(not isinstance(i, str) or i not in ledger.evidence for i in ids):
+        ids = change.get("learned_evidence_ids",change.get("known_evidence_ids", []))
+        if any(i not in ledger.evidence or ledger.evidence[i].chapter > ch for i in ids):
             raise ValueError("Unknown evidence in character knowledge")
 
     for t_data in payload.get("timeline", []):
-        if any(t.event_id == t_data["event_id"] for t in ledger.timeline):
-            raise ValueError("Duplicate timeline ID")
-        t_data = dict(t_data, chapter=ch)
-        ledger.timeline.append(TimelineEvent.from_dict(t_data))
+        append_event(ledger,ch,t_data)
 
     for f_event in payload.get("foreshadowing_updates", []):
         fid = str(f_event["id"])
@@ -238,6 +248,7 @@ def settle_chapter(
         links = f_event.get("evidence_refs", [])
         if not isinstance(links, list) or any(not isinstance(i, str) or i not in ledger.evidence for i in links):
             raise ValueError("Unknown evidence in thread")
+        prior_status = old.status if old else None
         if act == "plant":
             entry = ForeshadowingEntry(
                 id=fid,
@@ -257,6 +268,8 @@ def settle_chapter(
             if fid not in ledger.foreshadowings:
                 raise KeyError(f"Cannot partial_payoff unknown foreshadowing '{fid}'")
             entry = ledger.foreshadowings[fid]
+            if entry.partial_payoff_ch is not None:
+                raise ValueError("已部分回收，请用 advance 补充新信息或 payoff 完结")
             entry.partial_payoff_ch = ch
             entry.status = ForeshadowingStatus.PARTIAL_PAYOFF.value
         elif act in {"payoff", "resolved"}:
@@ -266,6 +279,9 @@ def settle_chapter(
             entry.resolved_ch = ch
             entry.status = ForeshadowingStatus.RESOLVED.value
         thread = ledger.foreshadowings[fid]
+        record(ledger,ch,"thread",fid,"status",prior_status,thread.status)
+        if act == "advance":
+            record(ledger,ch,"thread",fid,"advance",None,thread.advances[-1]["new_information"])
         thread.evidence_refs = list(dict.fromkeys(thread.evidence_refs + links))
 
     if ch in ledger.chapter_plans:
@@ -274,6 +290,8 @@ def settle_chapter(
         for b in plan.beats:
             b.status = "completed"
         hook_type = plan.hook.get("type", "")
+        if force and any(h["ch"] == ch for h in ledger.recent_hook_types):
+            hook_type = ""
         if hook_type:
             ledger.recent_hook_types.append({"ch": ch, "hook_type": hook_type})
 
@@ -281,6 +299,11 @@ def settle_chapter(
         path = get_ledger_path(project_dir)
         if json.loads(path.read_text(encoding="utf8")).get("revision", 0) != ledger.revision:
             raise RuntimeError("Concurrent book change")
+        if dry_run:
+            return {"dry_run": True, "chapter": ch, "revision": ledger.revision,
+                    "changes": ledger.changes[changes_start:],
+                    "timeline": [t.to_dict() for t in ledger.timeline[timeline_start:]],
+                    "delta": payload, "locked_rules": locked_rules}
         old_bytes = settled_dest.read_bytes() if settled_dest.exists() else None
         log = path.parent / "pending.json"
         put(log, {"revision": ledger.revision + 1, "chapter": ch,

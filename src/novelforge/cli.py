@@ -148,6 +148,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_settle.add_argument("--delta-json", type=Path, default=None)
     p_settle.add_argument("--lock-rules", default="", help="Comma-separated CanonRule IDs referenced in this chapter")
     p_settle.add_argument("--force", action="store_true")
+    p_settle.add_argument("--dry-run", action="store_true", help="Validate and preview without committing")
+    p_settle.add_argument("--expected-revision", type=int, help="Require the previewed ledger revision")
 
     # 10. outline-change & resolve-orphan
     p_oc = sub.add_parser("outline-change", help="Forward-evolution cascade: stale unwritten beats & orphan foreshadowings")
@@ -357,6 +359,8 @@ def main(argv: list[str] | None = None) -> int:
                 delta=delta,
                 referenced_rule_ids=rule_ids,
                 force=args.force,
+                dry_run=args.dry_run,
+                expected_revision=args.expected_revision,
             )
             _emit({"ok": True, **summary})
             return 0
