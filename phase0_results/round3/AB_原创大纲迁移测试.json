@@ -1,0 +1,285 @@
+{
+  "title": "《无配额之城》",
+  "genre": "近未来城市基础设施悬疑／职业成长",
+  "premise": "季潮，海边缺水城市的基层水务维护员，希望让欠费停水的老社区恢复稳定供水。居民明明已交费，社区总表却显示配额全部消耗。季潮从压力监测和人工抄表入手，却发现异常并非单个损坏仪表，而是城市供水协议中被隐藏的资源分配方式。",
+  "scope_notes": "本大纲只复用抽象 P-01/P-02；不使用原书人物、家族经营、身份转换、惊悚实体或情节顺序。不包含可执行的设备入侵或破坏方法。",
+  "protagonist": {
+    "name": "季潮",
+    "role": "基层水务维护员",
+    "goal": "恢复社区供水，并避免失去工作",
+    "skill": "读懂流量／压力记录、解释差异、与居民协调",
+    "weakness": "合同岗位，缺少调配权限；曾因怕问责选择沉默",
+    "resources": [
+      "日常工单",
+      "社区公开缴费回执",
+      "合法授权的现场读数"
+    ],
+    "initial_state": "持有当日合法检修单；无权更改配额"
+  },
+  "characters": [
+    {
+      "name": "许穗",
+      "role": "社区议事员",
+      "goal": "保住公共水房并公开分配依据"
+    },
+    {
+      "name": "于淮",
+      "role": "夜班调度员",
+      "goal": "在上级限额与停供风险之间维持运行"
+    },
+    {
+      "name": "程露",
+      "role": "小型食品作坊经营者",
+      "goal": "在限配额下维持生计，同时不挤占居民安全用水"
+    }
+  ],
+  "foreshadowing_ledger": [
+    {
+      "id": "NF-WATER-F01",
+      "question": "收费凭证与配额消耗为什么相互矛盾？",
+      "plant_ch": 1,
+      "advances": [
+        {
+          "ch": 2,
+          "new_information": "街区总表读数与居民汇总长期存在固定偏差"
+        },
+        {
+          "ch": 3,
+          "new_information": "公开的优先供水规则与调度摘要可以解释部分偏差"
+        },
+        {
+          "ch": 4,
+          "new_information": "正式反馈工单表明异常涉及计费单位与供水单位的分离，而非简单表坏"
+        }
+      ],
+      "partial_payoff_ch": 5,
+      "payoff_condition": "以合法获取的原始配额记录解释差额来源并证明其适用范围",
+      "status_at_ch5": "PARTIAL_PAYOFF"
+    },
+    {
+      "id": "NF-WATER-F02",
+      "question": "调度系统中的临时优先通道为什么持续运行？",
+      "plant_ch": 3,
+      "advances": [
+        {
+          "ch": 5,
+          "new_information": "临时状态的延续需要经公共复核，原因未公开"
+        }
+      ],
+      "partial_payoff_ch": null,
+      "payoff_condition": "获得正式授权的历史记录并确认审批责任与续期依据",
+      "status_at_ch5": "OPEN"
+    }
+  ],
+  "chapters": [
+    {
+      "ch": 1,
+      "title": "还在扣水",
+      "goal": "让社区公共水房先恢复最低供应",
+      "beat_ids": [
+        "P-01.establish_discrepancy",
+        "P-02.establish_value"
+      ],
+      "beats": [
+        "季潮抵达居民轮流排队的水房，面对停水后的投诉与日常工单。",
+        "核对公开缴费回执与供水额度通知，两者在规则上的矛盾无法以欠费解释。",
+        "按常规权限安排临时公开供水点并登记需要，暂缓局部生活压力。"
+      ],
+      "evidence": [
+        {
+          "id": "E-01",
+          "source": "居民回执与公开额度通知",
+          "level": "recorded",
+          "claim": "缴费完成，但账户供水额度已显示用尽"
+        }
+      ],
+      "payoff": "当天应急供水安排得到明确确认，未承诺长期恢复。",
+      "emotion": {
+        "start": -2,
+        "peak": 1,
+        "end": -1
+      },
+      "detail_budget": {
+        "conflict": 45,
+        "character_action": 35,
+        "context": 20
+      },
+      "hook": {
+        "type": "question",
+        "text": "新增缴费后，额度仍被系统判为耗尽，谁在定义用量？"
+      },
+      "state_out": {
+        "resource": "日常工单仍有效；保留公开回执摘要",
+        "knowledge": "确认矛盾存在，原因未知",
+        "next": "比较合法抄表数据"
+      }
+    },
+    {
+      "ch": 2,
+      "title": "差了六格",
+      "goal": "核实是否为单一计量故障",
+      "beat_ids": [
+        "P-01.verify_independently"
+      ],
+      "beats": [
+        "用公开账单与授权历史读数比较，发现多个住户在不同时间段共享同样偏差。",
+        "许穗主动召集愿意提供资料的住户，季潮排除单户漏水能解释全部问题的假设。",
+        "找到可复核的差异记录并提交正常工单。"
+      ],
+      "evidence": [
+        {
+          "id": "E-02",
+          "source": "授权检修历史及居民自愿提供回执",
+          "level": "recorded",
+          "claim": "偏差跨多户持续出现，不足以推定责任者"
+        }
+      ],
+      "payoff": "居民暂时停止相互指责，形成集体核查的基础。",
+      "emotion": {
+        "start": -1,
+        "peak": 2,
+        "end": 0
+      },
+      "detail_budget": {
+        "evidence_review": 45,
+        "dialogue": 35,
+        "context": 20
+      },
+      "hook": {
+        "type": "new_opportunity",
+        "text": "许穗提出下一次公开议事会上可以提交证据，季潮获得正式反馈渠道。"
+      },
+      "state_out": {
+        "resource": "差异记录和工单号",
+        "knowledge": "偏差不是单个住户现象",
+        "next": "参加议事会并了解优先调配规则"
+      }
+    },
+    {
+      "ch": 3,
+      "title": "两本账",
+      "goal": "寻找偏差的制度解释",
+      "beat_ids": [
+        "P-01.act_on_fact",
+        "P-02.challenge_assumption"
+      ],
+      "beats": [
+        "公开议事会让季潮听到优先供水政策：某些公用设施享有特殊保障。",
+        "于淮提供依法可见的调度摘要，部分时段差额与优先调配对应，另一些不吻合。",
+        "程露的作坊面临关停，居民则要求保住最低水量；主角原先只需修表的判断失效。"
+      ],
+      "evidence": [
+        {
+          "id": "E-03",
+          "source": "公开政策及合法调度摘要",
+          "level": "recorded",
+          "claim": "部分差额与优先调配同时出现，关联不等于完整因果"
+        }
+      ],
+      "payoff": "首次获得制度层解释，但解释范围有限。",
+      "emotion": {
+        "start": 0,
+        "peak": 2,
+        "end": -2
+      },
+      "detail_budget": {
+        "policy_in_action": 45,
+        "stake_conflict": 40,
+        "context": 15
+      },
+      "hook": {
+        "type": "deadline",
+        "text": "下一次配额审议将在三天后截止，必须决定提交怎样的申请。"
+      },
+      "state_out": {
+        "resource": "公开政策、摘要、截止日期",
+        "knowledge": "优先调配可能参与差额，仍有未解释部分",
+        "next": "提交正式异议"
+      }
+    },
+    {
+      "ch": 4,
+      "title": "签名的那一栏",
+      "goal": "在期限内决定是否署名提出复核",
+      "beat_ids": [
+        "P-02.make_costly_choice"
+      ],
+      "beats": [
+        "正式反馈提示计费单位和供水单位存在分离；季潮不能自行变更设定。",
+        "两个可行选择：等待匿名工单，风险是错过审议；或实名提交证据，让自己的岗位接受合规复核。",
+        "他拒绝泄露私人账单，仅凭经同意的汇总信息和公开规则提交实名申请。"
+      ],
+      "evidence": [
+        {
+          "id": "E-04",
+          "source": "正式工单反馈",
+          "level": "recorded",
+          "claim": "两类计量口径存在差异；未说明具体分配依据"
+        }
+      ],
+      "payoff": "申请被受理，社区获得正式审议席位。",
+      "emotion": {
+        "start": -2,
+        "peak": 0,
+        "end": 1
+      },
+      "detail_budget": {
+        "decision": 50,
+        "dialogue": 35,
+        "aftermath": 15
+      },
+      "hook": {
+        "type": "consequence",
+        "text": "因申请涉及本人签过的检修记录，季潮下一次排班需配合合规核查。"
+      },
+      "state_out": {
+        "resource": "实名复核凭据、审议席位",
+        "knowledge": "计量口径是问题的一部分",
+        "next": "参加复核并承担核查"
+      }
+    },
+    {
+      "ch": 5,
+      "title": "只恢复一半",
+      "goal": "取得局部恢复，同时限定还没证明的结论",
+      "beat_ids": [
+        "P-01.expose_limit",
+        "P-02.show_consequence"
+      ],
+      "beats": [
+        "审议根据已有证据纠正部分配额显示，社区最低供水恢复一半以上；实际数值以批复为准。",
+        "季潮和许穗向居民解释哪些问题解决，哪些仍未证明，程露依然需要调整生产。",
+        "合规核查尚未结束，临时优先通道的续期依据需要另行复核。"
+      ],
+      "evidence": [
+        {
+          "id": "E-05",
+          "source": "正式审议批复",
+          "level": "recorded",
+          "claim": "局部配额显示得到纠正，最低供水部分恢复；未确认所有偏差来源"
+        }
+      ],
+      "payoff": "以可见的生活改善兑现初期目标，承担公开行动的后续成本。",
+      "emotion": {
+        "start": -1,
+        "peak": 3,
+        "end": 1
+      },
+      "detail_budget": {
+        "consequence": 50,
+        "relationship": 30,
+        "next_inquiry": 20
+      },
+      "hook": {
+        "type": "decision",
+        "text": "要不要在岗位核查期间继续申请复核临时优先通道？"
+      },
+      "state_out": {
+        "resource": "批复、部分恢复供水、未结束的核查",
+        "knowledge": "F01部分回收；F02未闭合",
+        "next": "决定下一轮申请及工作安排"
+      }
+    }
+  ],
+  "validation_notes": "这是单样本结构迁移试验，不是盲测或效果评价；实际正文未生成。所有具体原创新设定由本轮 GPT 自行选择。"
+}

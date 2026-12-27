@@ -1,0 +1,100 @@
+{
+  "schema_version": "phase0.portable-structure.1",
+  "source_type": "human-provided literary sample, abstract analysis",
+  "scope": "只提供通用叙事功能，不提供原书设定、人物、场景、具体事件或章节序列。",
+  "patterns": [
+    {
+      "id": "P-01",
+      "name": "异常证据桥",
+      "inputs": [
+        "ordinary_goal",
+        "unexplained_conflict",
+        "evidence_source",
+        "actionable_skill"
+      ],
+      "beats": [
+        {
+          "function": "establish_discrepancy",
+          "requires": "可观察且具有现实后果的不一致",
+          "output": "open_question"
+        },
+        {
+          "function": "verify_independently",
+          "requires": "不同来源或测试，避免重复同一个证据",
+          "output": "bounded_fact"
+        },
+        {
+          "function": "act_on_fact",
+          "requires": "主人公凭能力行动，有即时可验证结果",
+          "output": "local_payoff"
+        },
+        {
+          "function": "expose_limit",
+          "requires": "局部结果不能解释所有矛盾",
+          "output": "next_question"
+        }
+      ],
+      "allowed_reorder": "可跨章、并行或倒序；一章无需全部完成。",
+      "anti_pattern": "仅重复线索、无代价地获得解释、照搬具体情节"
+    },
+    {
+      "id": "P-02",
+      "name": "价值压力递进",
+      "inputs": [
+        "character_goal",
+        "resource",
+        "trusted_arrangement",
+        "meaningful_cost"
+      ],
+      "beats": [
+        {
+          "function": "establish_value",
+          "requires": "目标与资源能在行动中被看到",
+          "output": "stakes"
+        },
+        {
+          "function": "challenge_assumption",
+          "requires": "新信息使旧判断不能继续成立",
+          "output": "decision_problem"
+        },
+        {
+          "function": "make_costly_choice",
+          "requires": "至少两种可行方案，各有代价",
+          "output": "character_decision"
+        },
+        {
+          "function": "show_consequence",
+          "requires": "选择导致一种局部兑现和一种后续限制",
+          "output": "changed_state"
+        }
+      ],
+      "allowed_reorder": "允许提前展示选择的后果再回溯原因，也允许冲突来自制度、资源、技术或关系。",
+      "anti_pattern": "无实际代价的假选择；依赖重复惊吓；用强者随意救场"
+    }
+  ],
+  "emotion_scale": {
+    "min": -5,
+    "max": 5,
+    "meaning": "-5极度紧迫或压抑，0平稳，+5强烈兑现；数值仅为编辑估计，并非文学质量分。每章另记峰值和章末值。"
+  },
+  "hook_types": [
+    "question",
+    "decision",
+    "consequence",
+    "deadline",
+    "reversal",
+    "new_opportunity"
+  ],
+  "evidence_levels": [
+    "witnessed",
+    "recorded",
+    "reported",
+    "hypothesis"
+  ],
+  "continuity_contract": [
+    "每章交接保持人物目标、资源、持有物和已知信息；新事实带来源与确定性。",
+    "伏笔使用稳定 ID、首次埋设、独立推进、回收条件、状态。",
+    "同一伏笔重复出现不算推进，必须提供新信息或改变行动选择。",
+    "原创大纲只接受本文件，不注入原书 A 层事实或原书叙事顺序。"
+  ]
+}

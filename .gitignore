@@ -1,0 +1,27 @@
+# Python bytecode & packaging
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.eggs/
+.pytest_cache/
+.coverage
+
+# Local NovelForge runtime backups & SQLite index caches
+.nf_backups/
+*.sqlite3
+*.sqlite3-journal
+*.sqlite3-wal
+
+# Exclude local files containing third-party copyrighted novel excerpts or raw web dumps
+phase0_prompts/01_模板A_明克街13号_文风蒸馏.md
+phase0_prompts/02_模板C_明克街13号_AB层拆书_第1至5章.md
+phase0_prompts/gemini-code-*.json
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
