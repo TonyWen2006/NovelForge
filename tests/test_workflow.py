@@ -49,6 +49,25 @@ class Workflow(unittest.TestCase):
         rev = self.send(self.url)["ledger"]["revision"]
         return self.send(self.url+"/workflow",op=op,ch=ch,revision=rev,**data)
 
+    def test_revision_read_only_and_legacy_diff(self):
+        self.go("save",text="第一章 门外\n徐初敲了两下门。门从里面开了。\n不可名状。")
+        path=self.path/"state/ledger.json"
+        saved=path.read_bytes()
+        args=dict(base=1,version=2)
+        old=self.go("diff",**args)
+        self.assertNotIn("quality",old)
+        result=self.go("diff",**args,quality=True,keep="三下门\n钥匙")
+        self.assertEqual(old["diff"],result["diff"])
+        q=result["quality"]
+        self.assertEqual(q["after_errors"],1)
+        self.assertIn("不可名状",q["added"][0])
+        self.assertIn("对照稿",q["verify"][0])
+        self.assertIn("基准稿",q["verify"][1])
+        with self.assertRaises(ValueError):
+            self.go("diff",**args,quality=True,keep=["x"])
+        self.assertEqual(path.read_bytes(),saved)
+        self.assertEqual(self.go("versions")["versions"],[1,2])
+
     def test_bad_order_is_not_saved(self):
         for order in ["亮印","印章 → 旧印章","看图 → 亮印 → 收据","看图| → 亮印","看图|旧印 → 旧印章",123]:
             with self.assertRaises(ValueError):
@@ -104,7 +123,9 @@ class Workflow(unittest.TestCase):
         final = self.go("settle",**info,stamp=preview["stamp"],confirm=True)
         self.assertEqual(final["next"],2)
         self.assertIn("门内有人",self.go("write",ch=2)["task"])
-        self.assertIn("两下",self.go("diff",version=2,base=1,final=True)["diff"])
+        result=self.go("diff",version=2,base=1,final=True,quality=True)
+        self.assertIn("两下",result["diff"])
+        self.assertEqual(result["quality"]["after_errors"],0)
         self.assertEqual((self.path/"chapters/settled/ch_001.md").read_text("utf8"),new)
         with self.assertRaises(ValueError):
             self.go("settle",**info,stamp=preview["stamp"],confirm=True)

@@ -157,6 +157,11 @@
     #tab-work label {display:grid;gap:4px;margin-bottom:10px;color:var(--muted)}
     #tab-work label input,#tab-work label textarea {width:100%;min-width:0;color:var(--text)}
     #tab-work button:disabled {opacity:.5;cursor:wait}
+    #workQuality {background:var(--panel-2);border:1px solid var(--border);padding:14px;border-radius:10px;overflow-wrap:anywhere}
+    #workQuality p {white-space:pre-wrap;margin:8px 0;font-size:13px}
+    #workQuality .metrics {display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px;margin:10px 0}
+    #workQuality .metrics span {font-size:12px;color:var(--muted);padding:8px;background:var(--bg);border-radius:6px}
+    #workQuality b {display:block;color:var(--text);font-size:14px;font-variant-numeric:tabular-nums}
     #workStatus {white-space:pre-wrap;overflow-wrap:anywhere}
     #workDraft {font:16px/1.95 "Microsoft YaHei",sans-serif;min-height:350px}
     #workPreview {border-left:3px solid var(--ok);padding-left:12px}
@@ -262,10 +267,28 @@
             </div>
             <output id="workStats" for="workDraft"></output>
             <textarea id="workDraft" class="code" placeholder="粘贴初稿或精修稿，另存后再送审。" aria-label="当前正文"></textarea>
+            <label>保留短语（可选）· 每行一条，仅用于本次对比
+              <textarea id="workKeep" rows="2" maxlength="2000" placeholder="例如，白桦街19号"></textarea>
+            </label>
             <div class="toolbar">
-              对照 <select id="workBase" aria-label="基准版本"></select>
-              <button class="ghost" onclick="work('diff')">比较所选版本</button>
+              基准 <select id="workBase" onchange="clearComparison()" aria-label="基准版本"></select>
+              <button class="ghost" onclick="work('diff')">比较修稿效果</button>
               <button class="ghost" id="workFinal" onclick="work('final')">与定稿比较</button>
+            </div>
+            <div id="workQuality" hidden aria-live="polite">
+              <strong id="workDirection"></strong>
+              <div class="metrics">
+                <span>正文汉字<b id="workCount"></b></span>
+                <span>硬伤数<b id="workErrors"></b></span>
+                <span>对白占比<b id="workTalk"></b></span>
+                <span>句均汉字<b id="workSentence"></b></span>
+              </div>
+              <p id="workRetained" class="muted"></p>
+              <p id="workAdded" style="color:var(--warn)"></p>
+              <p id="workVerify" style="color:var(--warn)"></p>
+              <p id="workRemoved" style="color:var(--ok)"></p>
+              <p id="workRemaining"></p>
+              <p class="muted">按当前规则对比。提示消失可能源于删段，需结合下方原文判断。</p>
             </div>
             <pre id="workDiff" hidden></pre>
           </div>
@@ -1113,11 +1136,33 @@
       stats.style.color=n===0?"var(--muted)":n<lo||n>hi?"var(--warn)":"var(--ok)";
       stats.textContent="正文 "+n+" 汉字 · 目标 "+lo+"–"+hi+(n?" · "+hint:"");
     }
+    function clearComparison(){
+      W("Quality").hidden=W("Diff").hidden=true;
+      W("Diff").textContent="";
+    }
+    W("Keep").addEventListener("input",clearComparison);
+    function renderComparison(q,base,target){
+      const a=q.before, b=q.after;
+      const percent=v=>(100*v).toFixed(1)+"%";
+      W("Direction").textContent="基准版本 "+base+" → "+target;
+      W("Count").textContent=a.cjk_count+" → "+b.cjk_count;
+      W("Errors").textContent=q.before_errors+" → "+q.after_errors;
+      W("Talk").textContent=percent(a.dialogue_cjk_ratio)+" → "+percent(b.dialogue_cjk_ratio);
+      W("Sentence").textContent=a.avg_sentence_cjk+" → "+b.avg_sentence_cjk;
+      W("Retained").textContent="基准稿 "+a.paragraph_count+" 段中，"+q.retained+" 段原文保留（含移动）";
+      for(const [id,title] of [["Added","新增提示"],["Verify","需要核对"],["Removed","不再命中"],["Remaining","仍然命中"]]){
+        const lines=q[id.toLowerCase()];
+        W(id).hidden=!lines.length;
+        W(id).textContent=title+" · "+lines.length+"\n"+lines.join("\n");
+      }
+      W("Quality").hidden=false;
+    }
     function clearTask(){
+      clearComparison();
       updateDraftStats();
       invalidateWork();
-      W("Checks").hidden=W("Task").hidden=W("Diff").hidden=true;
-      W("Task").textContent=W("Reply").value=W("Diff").textContent="";
+      W("Checks").hidden=W("Task").hidden=true;
+      W("Task").textContent=W("Reply").value="";
       W("TaskName").textContent="网页交接";
     }
     W("Draft").addEventListener("input",()=>{clearTask();W("Status").textContent="编辑中，送审前请另存新版本";});
@@ -1162,7 +1207,7 @@
       }
       workSeq++;
       workCh=Number(W("Chapter").value);
-      workSaved=W("Draft").value=W("Notes").value="";
+      workSaved=W("Draft").value=W("Notes").value=W("Keep").value="";
       workVersion=0;
       W("Base").replaceChildren(); W("Versions").replaceChildren();
       clearTask();
@@ -1214,6 +1259,7 @@
             return;
           }
           W("Versions").value=added || out.versions.at(-1);
+          W("Base").value=out.versions.at(-2) || out.versions[0];
           if(added) {workSaved=draft;workVersion=added;clearTask();W("Status").textContent="已保存版本 "+added;}
           if(draft===W("Draft").value && !added)await work("read");
           return;
@@ -1230,7 +1276,14 @@
           clearTask();W("Status").textContent="已载入版本 "+version;return;
         }
         if(op==="diff" || op==="final"){
-          const out=await request({...data,op:"diff",base:Number(W("Base").value),final:op==="final"});
+          clearComparison();
+          if(dirtyWork() || !workVersion || version!==workVersion)throw Error("请先保存或载入版本再比较");
+          const base=Number(W("Base").value), keep=W("Keep").value, final=op==="final";
+          if(!final && base===version)throw Error("请选择与当前稿不同的基准版本");
+          const out=await request({...data,op:"diff",base,final,quality:true,keep});
+          if(dirtyWork() || base!==Number(W("Base").value) || keep!==W("Keep").value)return;
+          renderComparison(out.quality,base,final?"定稿":"版本 "+version);
+          W("Status").textContent="已对比保存稿，请核对新增提示及原文差异。";
           W("Diff").hidden=false;W("Diff").textContent=out.diff || "两个版本相同";return;
         }
         if(op==="planning" || op==="write"){

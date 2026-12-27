@@ -13,6 +13,7 @@ from .pipeline import _build_extractor_prompt
 from .portrait import draft_checks, recent_texts, review_brief
 from .repetition import check_cross_chapter_repetition
 from .storage import atomic, guard, put
+from .revisions import compare_revisions
 
 
 def _plain(value):
@@ -122,8 +123,17 @@ def handle(book,data):
                 raise ValueError("尚未定稿")
             path = book/"chapters/settled"/f"ch_{ch:03d}.md"
             text = path.read_text("utf8")
-        return {"diff":"\n".join(difflib.unified_diff(base.read_text("utf8").splitlines(),
-                text.splitlines(),fromfile=base.name,tofile=path.name,lineterm=""))}
+        before = base.read_text("utf8")
+        result = {"diff":"\n".join(difflib.unified_diff(before.splitlines(),
+                  text.splitlines(),fromfile=base.name,tofile=path.name,lineterm=""))}
+        if data.get("quality"):
+            if ledger.revision != data.get("revision"):
+                raise ValueError("计划已更新，请刷新后再对比")
+            result["quality"] = compare_revisions(
+                before,text,plan,load_style_profile(book,ledger.active_style_profile),
+                [c.name for c in ledger.characters.values()],recent_texts(book,ledger,plan),
+                data.get("keep",""))
+        return result
     if ch!=next_ch or plan.status=="stale" or data["revision"]!=ledger.revision:
         raise ValueError("计划已变更或章节已锁定，请刷新并检查章号")
     if op=="save":

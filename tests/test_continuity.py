@@ -169,6 +169,26 @@ class Continuity(unittest.TestCase):
         self.assertIn("文风范例",check("先看临摹图再看印章。\n“别往院子后头的井里看。”")[0])
         self.assertIn("未定位",check("他取出印章。")[0])
 
+    def test_revision_preserves_moved_paragraphs_and_checks_speaker(self):
+        from novelforge.engine.revisions import compare_revisions
+        from novelforge.engine.ledger import load_style_profile
+        ledger=load_ledger(self.book)
+        def compare(a,b):
+            return compare_revisions(a,b,ledger.chapter_plans[4],
+                load_style_profile(self.book,ledger.active_style_profile),["阿福","沈砚"],[])
+        before="第四章 印章\n不可名状。\n旧徒取出硬木印章。\n沈砚掏出临摹图。\n阿福说：“你要签哪一本账？”\n不可名状。"
+        after="第四章 新章名\n沈砚说：“你要签哪一本账。”\n沈砚掏出临摹图。\n旧徒取出硬木印章。\n不可名状。"
+        q=compare(before,after)
+        self.assertEqual(q["retained"],3)
+        self.assertEqual(q["added"],[])
+        self.assertIn("台词换人",q["verify"][0])
+        self.assertTrue(any("顺序待核" in s for s in q["removed"]))
+        for group in ("removed","remaining"):
+            self.assertEqual(sum("不可名状" in s for s in q[group]),1)
+        self.assertEqual(compare(before+ "\n阿福说：“你要签哪一本账？”",after)["verify"],[])
+        moved=compare(before,"新的段落。\n"+before.split("\n",1)[1])
+        self.assertFalse(moved["added"] or moved["removed"])
+
     def test_preloaded_history(self):
         from scripts.long_run import exercise
         result = exercise(self.book.parent / "history",15,12)

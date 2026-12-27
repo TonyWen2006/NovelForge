@@ -44,6 +44,10 @@ def dialogue(paras, names):
 
 
 def scene_checks(draft, names, history, exemplars, order_checks):
+    return [message for _, message in scene_findings(draft,names,history,exemplars,order_checks)]
+
+
+def scene_findings(draft, names, history, exemplars, order_checks, *, limit=5):
     """Flag textual evidence for human review, never infer intent from first mentions."""
     paras = split_body_paragraphs(draft)
     flags = []
@@ -57,10 +61,10 @@ def scene_checks(draft, names, history, exemplars, order_checks):
             return None
         a,b = first(trigger),first(action)
         if a and b and b<a:
-            flags.append(f"顺序待核 · 第{b[0]}段先提到「{b[2]}」，第{a[0]}段才提到「{a[2]}」。核对行动前是否已有依据，预告或倒叙可保留。")
+            flags.append((("order",trigger,action), f"顺序待核 · 第{b[0]}段先提到「{b[2]}」，第{a[0]}段才提到「{a[2]}」。核对行动前是否已有依据，预告或倒叙可保留。"))
         elif not a or not b:
             missing = "、".join(x for x,pos in ((trigger,a),(action,b)) if not pos)
-            flags.append(f"顺序待核 · 未定位「{missing}」，请确认是否换词表达了「{trigger} → {action}」。")
+            flags.append((("missing",trigger,action,missing), f"顺序待核 · 未定位「{missing}」，请确认是否换词表达了「{trigger} → {action}」。"))
 
     def key(text):
         return re.sub(r"[\W_]+","",text)
@@ -93,8 +97,8 @@ def scene_checks(draft, names, history, exemplars, order_checks):
                 continue
             seen.add(phrase)
             label = "疑似串词" if who and previous and who!=previous else "对白复用"
-            flags.append(f"{label} · 第{i}段{who}「{phrase[:42]}」与{source}{previous}重合，核对是否有意引用或回扣。")
-            if len(seen)>=5:
+            flags.append((("quote",phrase,who), f"{label} · 第{i}段{who}「{phrase[:42]}」与{source}{previous}重合，核对是否有意引用或回扣。"))
+            if limit and len(seen)>=limit:
                 return flags
     return flags
 
