@@ -21,6 +21,7 @@ from ..providers import MultiModelRouter, extract_json_block, load_router_config
 from ..schemas.canon import AutonomyLevel
 from uuid import uuid4
 from .storage import atomic
+from .portrait import review_brief
 from .assembler import assemble_chapter_prompt
 from .ledger import load_ledger, load_style_profile, settle_chapter
 from .linter import lint_chapter
@@ -239,9 +240,10 @@ def run_chapter_pipeline(
         for attempt in range(max_patch_rounds + 1):
             if draft_path.read_bytes() != reviewed:
                 break
+            brief = review_brief(project_dir, ledger, plan, reviewed.decode())
             rev_raw = active_router.complete(
                 "planner_reviewer",
-                _build_reviewer_prompt(create_prompt, reviewed.decode(), rep.to_dict()),
+                _build_reviewer_prompt(create_prompt, reviewed.decode(), rep.to_dict()) + "\n\n### 编辑专用文风依据\n" + brief,
             )
             try:
                 rev_data = extract_json_block(rev_raw)

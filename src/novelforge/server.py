@@ -29,6 +29,7 @@ from .schemas.state import ChapterPlan
 from .engine.ledger import upsert_chapter_plan
 from .engine.patcher import PatchOp, apply_patches_in_memory
 from .engine.planner import select_branch_option
+from .engine import portrait
 from .schemas.canon import CanonRule
 
 WEB_STUDIO_HTML = Path(__file__).resolve().parent / "web" / "studio.html"
@@ -171,6 +172,20 @@ def make_studio_handler(projects_root: Path) -> type[BaseHTTPRequestHandler]:
                     proj_dir = _resolve_project_dir(projects_root, parts[2])
                     action = parts[3]
 
+                    if action == "portrait":
+                        ledger = load_ledger(proj_dir)
+                        data = portrait.current(proj_dir, ledger)
+                        notes = [{k:v for k,v in n.items() if k != "sources"} for n in data["notes"]]
+                        study = portrait.study(proj_dir, ledger, body.get("chapters")) if body.get("study") else ""
+                        self._send_json(HTTPStatus.OK, {"ok":True, "notes":notes, "study":study,
+                            "profile":ledger.active_style_profile, "version":data["version"]})
+                        return
+
+                    if action == "save-portrait":
+                        version = portrait.save(proj_dir, body["notes"], body["profile"], body["version"])
+                        self._send_json(HTTPStatus.OK, {"ok":True, "version":version})
+                        return
+
                     if action == "replan":
                         plan = ChapterPlan.from_dict(body["plan"])
                         current = load_ledger(proj_dir).chapter_plans[plan.ch]
@@ -255,7 +270,9 @@ def make_studio_handler(projects_root: Path) -> type[BaseHTTPRequestHandler]:
                         )
                         self._send_json(
                             HTTPStatus.OK,
-                            {"ok": True, "report": rep.to_dict(), "surgical_patch_prompt": patch_prompt},
+                            {"ok": True, "report": rep.to_dict(), "surgical_patch_prompt": patch_prompt,
+                             "style_review": (portrait.review_brief(proj_dir, ledger, plan, text)
+                                              + "\n\n### 待审正文\n" + text) if plan else ""},
                         )
                         return
 

@@ -195,6 +195,19 @@
             <span class="muted">（已定稿章节自动只读锁定；点击未写章节一键组装 Gemini 网页端 Prompt）</span>
           </div>
           <div id="chapterList"></div>
+          <details class="card">
+            <summary>文风画像 · 从定稿提取写法</summary>
+            <p class="muted">先载入画像，再选 1–5 章。复制含有原文片段的分析任务给审稿模型，核对返回的 JSON 后保存。单章观察只供审稿，跨章建议按场景提供给写手。</p>
+            <button class="ghost" onclick="portraitAction('load')">载入当前画像</button>
+            <span id="portraitVersion"></span>
+            <p><input id="portraitChapters" aria-label="取样章号" placeholder="如 1,2,3，默认最近三章">
+            <button onclick="portraitAction('study')">生成分析任务</button></p>
+            <details><summary>预览分析任务</summary><pre id="portraitStudy"></pre>
+              <button class="ghost" onclick="copyText('portraitStudy')">复制给审稿模型</button></details>
+            <textarea id="portraitNotes" class="code" aria-label="画像观察数组" placeholder="在这里编辑或粘贴 JSON 数组"></textarea>
+            <button onclick="portraitAction('save')">保存并替换本地画像</button>
+            <p class="muted">保存后重新生成创作包。按章体检可复制含文风依据的审稿任务。</p>
+          </details>
         </div>
         <div class="card">
           <h3>
@@ -290,6 +303,9 @@
             <button class="ghost" onclick="copyText('patchPromptOutput')">复制手术刀修稿 Prompt</button>
           </h3>
           <div id="lintSummary" class="muted" style="margin-bottom:10px">等待运行体检...</div>
+          <details><summary>文风复核 · 含对照数据与待审正文</summary>
+            <button class="ghost" onclick="copyText('styleReview')">复制给审稿模型</button>
+            <pre id="styleReview"></pre></details>
           <pre id="diagnostics" hidden></pre><pre id="patchPromptOutput">（运行体检后自动生成可直接发回 Gemini 的《手术刀局部精修 Prompt》）</pre>
           <h4>Unified Diff 预览</h4>
           <pre id="diffOutput">（尚未执行补丁预览）</pre>
@@ -338,8 +354,9 @@
 
     async function copyText(elId) {
       const txt = document.getElementById(elId).textContent;
+      if (!txt.trim()) return notify('请先生成内容');
       await navigator.clipboard.writeText(txt);
-      notify("已复制到剪贴板，可直接粘贴到 Gemini 网页端！");
+      notify("已复制到剪贴板");
     }
 
     async function initStudio() {
@@ -354,7 +371,50 @@
       }
     }
 
+    let portraitState = null;
+    async function portraitAction(action) {
+      const project = currentProjectId;
+      const notes = document.getElementById("portraitNotes");
+      const raw = document.getElementById("portraitChapters").value.trim();
+      try {
+        if (action === "save" && !portraitState) throw Error("请先载入画像或生成分析任务");
+        const payload = action === "save" ? {...portraitState, notes:JSON.parse(notes.value)}
+          : {study:action==="study", chapters:raw ? raw.split(/[，,\s]+/).map(Number) : []};
+        const route = action === "save" ? "save-portrait" : "portrait";
+        const res = await fetch('/api/projects/'+project+'/'+route, {
+          method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+        const data = await res.json();
+        if (project !== currentProjectId) return;
+        if (!data.ok) throw Error(data.error);
+        if (action === "study") document.getElementById("portraitStudy").textContent = data.study;
+        if (action === "study" && portraitState) {
+          if (data.version !== portraitState.version || data.profile !== portraitState.profile)
+            throw Error("画像已变更，请先载入最新版本");
+          notify("已生成，请展开预览分析任务");
+          return;
+        }
+        if (action === "load" || (action === "study" && !notes.value.trim()))
+          notes.value = JSON.stringify(data.notes,null,2);
+        portraitState = {profile:data.profile || payload.profile, version:data.version};
+        document.getElementById("portraitVersion").textContent = portraitState.profile+" · v"+data.version;
+        if (action === "save") {
+          for (const id of ["promptOutput","contextPreview","styleReview","promptMeta"])
+            document.getElementById(id).textContent = "";
+          notify("已保存，请重新生成创作包");
+        } else notify(action === "study" ? "已生成，请展开预览分析任务" : "已载入");
+      } catch(e) { notify(e.message); }
+    }
+
     async function loadProject(projectId) {
+      if (projectId !== currentProjectId) {
+        for (const id of ["draftInput","editorNote"]) document.getElementById(id).value = "";
+        for (const id of ["patchPromptOutput","diagnostics","lintSummary"])
+          document.getElementById(id).textContent = "";
+      }
+      portraitState = null;
+      for (const id of ["portraitVersion","portraitStudy","styleReview"])
+        document.getElementById(id).textContent = "";
+      for (const id of ["portraitNotes","portraitChapters"]) document.getElementById(id).value = "";
       document.getElementById("planEditor").hidden = true;
       document.getElementById("promptOutput").textContent = "";
       document.getElementById("contextPreview").textContent = "";
@@ -362,7 +422,9 @@
       document.getElementById("lintChapter").value = "";
       currentProjectId = projectId;
       const res = await fetch(`/api/projects/${projectId}`);
-      currentSnapshot = await res.json();
+      const snapshot = await res.json();
+      if (projectId !== currentProjectId) return;
+      currentSnapshot = snapshot;
       renderAll();
     }
 
@@ -611,6 +673,8 @@
     }
 
     async function runLinter() {
+      const lintProject = currentProjectId;
+      document.getElementById("styleReview").textContent = "";
       const text = document.getElementById("draftInput").value;
       const min_cjk = Number(document.getElementById("minCjk").value);
       const max_cjk = Number(document.getElementById("maxCjk").value);
@@ -621,7 +685,9 @@
         body: JSON.stringify({text, ch:Number(document.getElementById("lintChapter").value), min_cjk, max_cjk, notes: note ? [note] : []})
       });
       const data = await res.json();
-      if (!data.ok) return;
+      if (lintProject !== currentProjectId) return;
+      if (!data.ok) return notify(data.error);
+      document.getElementById("styleReview").textContent = data.style_review || "请指定已有计划的章号";
       const R = data.report;
       const diag = document.getElementById("diagnostics");
       diag.textContent = [...R.hard_errors,...R.warnings].map(x=>x.code+" · "+x.message).join("\n");

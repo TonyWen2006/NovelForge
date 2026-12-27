@@ -33,6 +33,62 @@ class Reliability(unittest.TestCase):
                 {"id":"F-01", "action":"advance", "new_information":"新线索", "evidence_refs":["unknown"]}]})
         self.assertFalse(self.dest.exists())
 
+    def test_portrait_visibility_and_invalidation(self):
+        from novelforge.engine import portrait
+        ledger = load_ledger(self.book)
+        profile = ledger.active_style_profile
+        note = dict(dimension="对白", scene="dialogue", observation="编辑私有分析",
+                    exception="紧急时直说", cue="跨章提示", refs=["1.1","2.1"])
+        notes = [note, dict(note, refs=["1.1","1.2"], cue="单章提示"),
+                 dict(note, scene="conflict", cue="冲突提示")]
+        portrait.save(self.book, notes, profile, 0)
+        packet = assemble_chapter_prompt(self.book, 4)
+        writer = packet.read_text(encoding="utf8")
+        self.assertIn("跨章提示", writer)
+        for phrase in ("单章提示","冲突提示","编辑私有分析","紧急时直说"):
+            self.assertNotIn(phrase, writer)
+        self.assertNotIn("编辑私有分析",packet.with_suffix(".context.json").read_text(encoding="utf8"))
+        brief = portrait.review_brief(self.book, ledger, ledger.chapter_plans[4], self.text)
+        self.assertIn("单章待核", brief)
+        self.assertIn("紧急时直说", brief)
+        self.assertNotIn("冲突提示", brief)
+        self.assertNotIn("跨章提示", portrait.review_brief(self.book, ledger, ledger.chapter_plans[1], self.text))
+        self.last.with_name("ch_002.md").write_text("第二章 新\n\n已改", encoding="utf8")
+        self.assertNotIn("跨章提示", assemble_chapter_prompt(self.book, 4).read_text(encoding="utf8"))
+
+    def test_portrait_validation(self):
+        from novelforge.engine import portrait
+        ledger = load_ledger(self.book)
+        profile = ledger.active_style_profile
+        note = dict(dimension="节奏", scene="general", observation="略写",
+                    exception="开篇", cue="保留停顿", refs=["1.1","2.1"])
+        portrait.save(self.book, [note], profile, 0)
+        for change in ({"refs":["1.99999"]}, {"refs":["4.1"]}, {"cue":"长"*61}, {"scene":"bad"}):
+            with self.assertRaises(ValueError):
+                portrait.save(self.book, [{**note, **change}], profile, 1)
+        with self.assertRaises(ValueError):
+            portrait.save(self.book, [], profile, 0)
+        self.assertEqual(portrait.current(self.book, ledger)["version"], 1)
+        with self.assertRaises(ValueError):
+            portrait.study(self.book, ledger, [4])
+
+    def test_portrait_router(self):
+        from novelforge.engine import portrait
+        ledger = load_ledger(self.book)
+        note = dict(dimension="幽默", scene="general", observation="审稿专属线索",
+                    exception="遇险", cue="写手短句", refs=["1.1","2.1"])
+        portrait.save(self.book, [note], ledger.active_style_profile, 0)
+        capture = {}
+        class Router(Fake):
+            def complete(self, role, prompt):
+                capture[role] = prompt
+                return super().complete(role, prompt)
+        router = Router('{"approved":false,"patches":[]}', "{}", self.text)
+        run_chapter_pipeline(self.book, 4, router=router)
+        self.assertIn("审稿专属线索", capture["planner_reviewer"])
+        self.assertNotIn("审稿专属线索", capture["prose_writer"])
+        self.assertIn("写手短句", capture["prose_writer"])
+
     def test_stale_save(self):
         a, b = load_ledger(self.book), load_ledger(self.book)
         save_ledger(self.book, a)
@@ -69,6 +125,16 @@ class Reliability(unittest.TestCase):
             with urlopen(request, timeout=5) as response:
                 return json.load(response)
 
+        data = post("portrait", study=True, chapters=[1,2])
+        self.assertIn("[1.1]", data["study"])
+        self.assertNotIn("[3.1]", data["study"])
+        note = dict(dimension="对白", scene="general", observation="对答生意经",
+                    exception="遇险", cue="只谈筹码", refs=["1.1","2.1"])
+        post("save-portrait", profile=data["profile"], version=data["version"], notes=[note])
+        self.assertEqual(post("portrait")["notes"], [note])
+        review = post("lint", ch=4, text=self.text)
+        self.assertIn("对答生意经", review["style_review"])
+        self.assertNotIn("对答生意经", review["surgical_patch_prompt"])
         post("select-option", decision_id="DEC-CH004", option_id="B", note="测试改选")
         ledger = load_ledger(self.book)
         plan = ledger.chapter_plans[4].to_dict()
