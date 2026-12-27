@@ -1,0 +1,454 @@
+{
+  "project_name": "无配额之城",
+  "genre": "近未来城市基础设施悬疑／职业成长",
+  "current_stage": "early",
+  "default_autonomy": 2,
+  "active_style_profile": "default",
+  "settled_chapters": [],
+  "recent_hook_types": [],
+  "canon_rules": {},
+  "characters": {
+    "CHAR-PROTAG": {
+      "char_id": "CHAR-PROTAG",
+      "name": "季潮",
+      "role": "基层水务维护员",
+      "core_trait": "技能:读懂流量／压力记录、解释差异、与居民协调 | 弱点:合同岗位，缺少调配权限；曾因怕问责选择沉默",
+      "goal": "恢复社区供水，并避免失去工作",
+      "faction": "",
+      "location": "",
+      "condition": "持有当日合法检修单；无权更改配额",
+      "resources": [
+        "日常工单",
+        "社区公开缴费回执",
+        "合法授权的现场读数"
+      ],
+      "known_evidence_ids": [],
+      "relations": {},
+      "last_updated_ch": 1
+    },
+    "CHAR-01": {
+      "char_id": "CHAR-01",
+      "name": "许穗",
+      "role": "社区议事员",
+      "core_trait": "社区议事员",
+      "goal": "保住公共水房并公开分配依据",
+      "faction": "",
+      "location": "",
+      "condition": "normal",
+      "resources": [],
+      "known_evidence_ids": [],
+      "relations": {},
+      "last_updated_ch": 1
+    },
+    "CHAR-02": {
+      "char_id": "CHAR-02",
+      "name": "于淮",
+      "role": "夜班调度员",
+      "core_trait": "夜班调度员",
+      "goal": "在上级限额与停供风险之间维持运行",
+      "faction": "",
+      "location": "",
+      "condition": "normal",
+      "resources": [],
+      "known_evidence_ids": [],
+      "relations": {},
+      "last_updated_ch": 1
+    },
+    "CHAR-03": {
+      "char_id": "CHAR-03",
+      "name": "程露",
+      "role": "小型食品作坊经营者",
+      "core_trait": "小型食品作坊经营者",
+      "goal": "在限配额下维持生计，同时不挤占居民安全用水",
+      "faction": "",
+      "location": "",
+      "condition": "normal",
+      "resources": [],
+      "known_evidence_ids": [],
+      "relations": {},
+      "last_updated_ch": 1
+    }
+  },
+  "items": {},
+  "evidence": {},
+  "timeline": [],
+  "foreshadowings": {
+    "NF-WATER-F01": {
+      "id": "NF-WATER-F01",
+      "question": "收费凭证与配额消耗为什么相互矛盾？",
+      "plant_ch": 1,
+      "payoff_condition": "以合法获取的原始配额记录解释差额来源并证明其适用范围",
+      "status": "planted",
+      "advances": [
+        {
+          "ch": 2,
+          "new_information": "街区总表读数与居民汇总长期存在固定偏差"
+        },
+        {
+          "ch": 3,
+          "new_information": "公开的优先供水规则与调度摘要可以解释部分偏差"
+        },
+        {
+          "ch": 4,
+          "new_information": "正式反馈工单表明异常涉及计费单位与供水单位的分离，而非简单表坏"
+        }
+      ],
+      "partial_payoff_ch": 5,
+      "resolved_ch": null,
+      "planned_payoff_ref": "",
+      "associated_locations": [],
+      "associated_characters": [],
+      "orphan_reason": "",
+      "orphan_resolution": ""
+    },
+    "NF-WATER-F02": {
+      "id": "NF-WATER-F02",
+      "question": "调度系统中的临时优先通道为什么持续运行？",
+      "plant_ch": 3,
+      "payoff_condition": "获得正式授权的历史记录并确认审批责任与续期依据",
+      "status": "planted",
+      "advances": [
+        {
+          "ch": 5,
+          "new_information": "临时状态的延续需要经公共复核，原因未公开"
+        }
+      ],
+      "partial_payoff_ch": null,
+      "resolved_ch": null,
+      "planned_payoff_ref": "",
+      "associated_locations": [],
+      "associated_characters": [],
+      "orphan_reason": "",
+      "orphan_resolution": ""
+    }
+  },
+  "chapter_plans": {
+    "1": {
+      "ch": 1,
+      "title": "还在扣水",
+      "goal": "让社区公共水房先恢复最低供应",
+      "outline_ref": "VOL1-MIGRATED",
+      "autonomy_level": 2,
+      "mode": "user_guided",
+      "target_min_cjk": 2400,
+      "target_max_cjk": 2850,
+      "beats": [
+        {
+          "beat_id": "CH01-B1",
+          "order": 1,
+          "word_budget": 600,
+          "transition_type": "hard_cut",
+          "location": "本章主场景",
+          "summary": "季潮抵达居民轮流排队的水房，面对停水后的投诉与日常工单。",
+          "scene_type": "general",
+          "foreshadowing_refs": [],
+          "pattern_function_id": "P-01.establish_discrepancy",
+          "status": "active"
+        },
+        {
+          "beat_id": "CH01-B2",
+          "order": 2,
+          "word_budget": 800,
+          "transition_type": "hook_match_cut",
+          "location": "本章主场景",
+          "summary": "核对公开缴费回执与供水额度通知，两者在规则上的矛盾无法以欠费解释。",
+          "scene_type": "general",
+          "foreshadowing_refs": [],
+          "pattern_function_id": "P-02.establish_value",
+          "status": "active"
+        },
+        {
+          "beat_id": "CH01-B3",
+          "order": 3,
+          "word_budget": 1250,
+          "transition_type": "continuous_bridge",
+          "location": "本章主场景",
+          "summary": "按常规权限安排临时公开供水点并登记需要，暂缓局部生活压力。",
+          "scene_type": "general",
+          "foreshadowing_refs": [
+            "NF-WATER-F01"
+          ],
+          "pattern_function_id": "P-02.establish_value",
+          "status": "active"
+        }
+      ],
+      "detail_budget": {
+        "conflict": 45,
+        "character_action": 35,
+        "context": 20
+      },
+      "emotion": {
+        "start": -2,
+        "peak": 1,
+        "end": -1
+      },
+      "hook": {
+        "type": "question",
+        "text": "新增缴费后，额度仍被系统判为耗尽，谁在定义用量？"
+      },
+      "status": "planned"
+    },
+    "2": {
+      "ch": 2,
+      "title": "差了六格",
+      "goal": "核实是否为单一计量故障",
+      "outline_ref": "VOL1-MIGRATED",
+      "autonomy_level": 2,
+      "mode": "user_guided",
+      "target_min_cjk": 2400,
+      "target_max_cjk": 2850,
+      "beats": [
+        {
+          "beat_id": "CH02-B1",
+          "order": 1,
+          "word_budget": 600,
+          "transition_type": "hard_cut",
+          "location": "本章主场景",
+          "summary": "用公开账单与授权历史读数比较，发现多个住户在不同时间段共享同样偏差。",
+          "scene_type": "general",
+          "foreshadowing_refs": [],
+          "pattern_function_id": "P-01.verify_independently",
+          "status": "active"
+        },
+        {
+          "beat_id": "CH02-B2",
+          "order": 2,
+          "word_budget": 800,
+          "transition_type": "hook_match_cut",
+          "location": "本章主场景",
+          "summary": "许穗主动召集愿意提供资料的住户，季潮排除单户漏水能解释全部问题的假设。",
+          "scene_type": "general",
+          "foreshadowing_refs": [],
+          "pattern_function_id": "P-01.verify_independently",
+          "status": "active"
+        },
+        {
+          "beat_id": "CH02-B3",
+          "order": 3,
+          "word_budget": 1250,
+          "transition_type": "continuous_bridge",
+          "location": "本章主场景",
+          "summary": "找到可复核的差异记录并提交正常工单。",
+          "scene_type": "general",
+          "foreshadowing_refs": [
+            "NF-WATER-F01"
+          ],
+          "pattern_function_id": "P-01.verify_independently",
+          "status": "active"
+        }
+      ],
+      "detail_budget": {
+        "evidence_review": 45,
+        "dialogue": 35,
+        "context": 20
+      },
+      "emotion": {
+        "start": -1,
+        "peak": 2,
+        "end": 0
+      },
+      "hook": {
+        "type": "new_opportunity",
+        "text": "许穗提出下一次公开议事会上可以提交证据，季潮获得正式反馈渠道。"
+      },
+      "status": "planned"
+    },
+    "3": {
+      "ch": 3,
+      "title": "两本账",
+      "goal": "寻找偏差的制度解释",
+      "outline_ref": "VOL1-MIGRATED",
+      "autonomy_level": 2,
+      "mode": "user_guided",
+      "target_min_cjk": 2400,
+      "target_max_cjk": 2850,
+      "beats": [
+        {
+          "beat_id": "CH03-B1",
+          "order": 1,
+          "word_budget": 600,
+          "transition_type": "hard_cut",
+          "location": "本章主场景",
+          "summary": "公开议事会让季潮听到优先供水政策：某些公用设施享有特殊保障。",
+          "scene_type": "general",
+          "foreshadowing_refs": [],
+          "pattern_function_id": "P-01.act_on_fact",
+          "status": "active"
+        },
+        {
+          "beat_id": "CH03-B2",
+          "order": 2,
+          "word_budget": 800,
+          "transition_type": "hook_match_cut",
+          "location": "本章主场景",
+          "summary": "于淮提供依法可见的调度摘要，部分时段差额与优先调配对应，另一些不吻合。",
+          "scene_type": "general",
+          "foreshadowing_refs": [],
+          "pattern_function_id": "P-02.challenge_assumption",
+          "status": "active"
+        },
+        {
+          "beat_id": "CH03-B3",
+          "order": 3,
+          "word_budget": 1250,
+          "transition_type": "continuous_bridge",
+          "location": "本章主场景",
+          "summary": "程露的作坊面临关停，居民则要求保住最低水量；主角原先只需修表的判断失效。",
+          "scene_type": "general",
+          "foreshadowing_refs": [
+            "NF-WATER-F01",
+            "NF-WATER-F02"
+          ],
+          "pattern_function_id": "P-02.challenge_assumption",
+          "status": "active"
+        }
+      ],
+      "detail_budget": {
+        "policy_in_action": 45,
+        "stake_conflict": 40,
+        "context": 15
+      },
+      "emotion": {
+        "start": 0,
+        "peak": 2,
+        "end": -2
+      },
+      "hook": {
+        "type": "deadline",
+        "text": "下一次配额审议将在三天后截止，必须决定提交怎样的申请。"
+      },
+      "status": "planned"
+    },
+    "4": {
+      "ch": 4,
+      "title": "签名的那一栏",
+      "goal": "在期限内决定是否署名提出复核",
+      "outline_ref": "VOL1-MIGRATED",
+      "autonomy_level": 2,
+      "mode": "user_guided",
+      "target_min_cjk": 2400,
+      "target_max_cjk": 2850,
+      "beats": [
+        {
+          "beat_id": "CH04-B1",
+          "order": 1,
+          "word_budget": 600,
+          "transition_type": "hard_cut",
+          "location": "本章主场景",
+          "summary": "正式反馈提示计费单位和供水单位存在分离；季潮不能自行变更设定。",
+          "scene_type": "general",
+          "foreshadowing_refs": [],
+          "pattern_function_id": "P-02.make_costly_choice",
+          "status": "active"
+        },
+        {
+          "beat_id": "CH04-B2",
+          "order": 2,
+          "word_budget": 800,
+          "transition_type": "hook_match_cut",
+          "location": "本章主场景",
+          "summary": "两个可行选择：等待匿名工单，风险是错过审议；或实名提交证据，让自己的岗位接受合规复核。",
+          "scene_type": "general",
+          "foreshadowing_refs": [],
+          "pattern_function_id": "P-02.make_costly_choice",
+          "status": "active"
+        },
+        {
+          "beat_id": "CH04-B3",
+          "order": 3,
+          "word_budget": 1250,
+          "transition_type": "continuous_bridge",
+          "location": "本章主场景",
+          "summary": "他拒绝泄露私人账单，仅凭经同意的汇总信息和公开规则提交实名申请。",
+          "scene_type": "general",
+          "foreshadowing_refs": [
+            "NF-WATER-F01"
+          ],
+          "pattern_function_id": "P-02.make_costly_choice",
+          "status": "active"
+        }
+      ],
+      "detail_budget": {
+        "decision": 50,
+        "dialogue": 35,
+        "aftermath": 15
+      },
+      "emotion": {
+        "start": -2,
+        "peak": 0,
+        "end": 1
+      },
+      "hook": {
+        "type": "consequence",
+        "text": "因申请涉及本人签过的检修记录，季潮下一次排班需配合合规核查。"
+      },
+      "status": "planned"
+    },
+    "5": {
+      "ch": 5,
+      "title": "只恢复一半",
+      "goal": "取得局部恢复，同时限定还没证明的结论",
+      "outline_ref": "VOL1-MIGRATED",
+      "autonomy_level": 2,
+      "mode": "user_guided",
+      "target_min_cjk": 2400,
+      "target_max_cjk": 2850,
+      "beats": [
+        {
+          "beat_id": "CH05-B1",
+          "order": 1,
+          "word_budget": 600,
+          "transition_type": "hard_cut",
+          "location": "本章主场景",
+          "summary": "审议根据已有证据纠正部分配额显示，社区最低供水恢复一半以上；实际数值以批复为准。",
+          "scene_type": "general",
+          "foreshadowing_refs": [],
+          "pattern_function_id": "P-01.expose_limit",
+          "status": "active"
+        },
+        {
+          "beat_id": "CH05-B2",
+          "order": 2,
+          "word_budget": 800,
+          "transition_type": "hook_match_cut",
+          "location": "本章主场景",
+          "summary": "季潮和许穗向居民解释哪些问题解决，哪些仍未证明，程露依然需要调整生产。",
+          "scene_type": "general",
+          "foreshadowing_refs": [],
+          "pattern_function_id": "P-02.show_consequence",
+          "status": "active"
+        },
+        {
+          "beat_id": "CH05-B3",
+          "order": 3,
+          "word_budget": 1250,
+          "transition_type": "continuous_bridge",
+          "location": "本章主场景",
+          "summary": "合规核查尚未结束，临时优先通道的续期依据需要另行复核。",
+          "scene_type": "general",
+          "foreshadowing_refs": [
+            "NF-WATER-F02"
+          ],
+          "pattern_function_id": "P-02.show_consequence",
+          "status": "active"
+        }
+      ],
+      "detail_budget": {
+        "consequence": 50,
+        "relationship": 30,
+        "next_inquiry": 20
+      },
+      "emotion": {
+        "start": -1,
+        "peak": 3,
+        "end": 1
+      },
+      "hook": {
+        "type": "decision",
+        "text": "要不要在岗位核查期间继续申请复核临时优先通道？"
+      },
+      "status": "planned"
+    }
+  },
+  "conflict_tickets": []
+}

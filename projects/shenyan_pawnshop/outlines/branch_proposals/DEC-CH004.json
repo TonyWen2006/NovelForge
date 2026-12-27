@@ -1,0 +1,73 @@
+{
+  "decision_id": "DEC-CH004",
+  "target_chapter": 4,
+  "decision_point": "沈砚持铁皮茶盒抵达南湾街旧货巷后排，寻找迁居副册上的林伯庸暂住处",
+  "selected_option_id": "A",
+  "author_override_note": "",
+  "options": [
+    {
+      "option_id": "A",
+      "archetype": "稳健调查（双线暗记印证）",
+      "core_conflict": "旧货巷住户并非林伯庸本人，而是代收信件的修表旧徒，同时屋内发现半枚右缺口印章。",
+      "foreshadowing_impact": {
+        "payoff": [],
+        "advance": [
+          "F-01"
+        ],
+        "plant": [
+          "F-02（舅舅失踪前与林伯庸的私下当约）"
+        ]
+      },
+      "character_deltas": [
+        "沈砚锁定当夜送表女人的真实身份线索"
+      ],
+      "estimated_span": "1-2 章",
+      "tone_pacing": "克制悬疑 / 证据拼图"
+    },
+    {
+      "option_id": "B",
+      "archetype": "危机升级（抢先灭迹）",
+      "core_conflict": "抵达时房间刚被翻动过，茶盒里的怀表隔着铁皮突然停秒。",
+      "foreshadowing_impact": {
+        "payoff": [],
+        "advance": [
+          "F-01"
+        ],
+        "plant": [
+          "F-03（第三方追踪者）"
+        ]
+      },
+      "character_deltas": [
+        "沈砚被迫转移怀表藏匿点"
+      ],
+      "estimated_span": "2 章",
+      "tone_pacing": "高压迫感 / 现场勘验"
+    },
+    {
+      "option_id": "C",
+      "archetype": "人物深挖（阿福旧账揭秘）",
+      "core_conflict": "先切回恒昌当阿福翻出老东家封存底账，揭开左右缺口合并才是完整死当契。",
+      "foreshadowing_impact": {
+        "payoff": [],
+        "advance": [
+          "F-01"
+        ],
+        "plant": []
+      },
+      "character_deltas": [
+        "阿福坦白老东家留下的真正警告"
+      ],
+      "estimated_span": "1 章",
+      "tone_pacing": "双线交叉 / 设定深挖"
+    },
+    {
+      "option_id": "CUSTOM",
+      "archetype": "作者自定义",
+      "core_conflict": "作者自行输入",
+      "foreshadowing_impact": {},
+      "character_deltas": [],
+      "estimated_span": "1-2 章",
+      "tone_pacing": ""
+    }
+  ]
+}

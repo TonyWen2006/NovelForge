@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NovelForge Studio v0.3.0 — 长篇网文创作引擎工作台</title>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --panel: #171a23;
+      --panel-2: #1f2430;
+      --border: #2c3345;
+      --text: #e6e9f2;
+      --muted: #939bb2;
+      --accent: #6c8cff;
+      --accent-hover: #839eff;
+      --ok: #3ccf91;
+      --warn: #f5a623;
+      --err: #ff5c77;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 24px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-weight: 700;
+      font-size: 18px;
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .badge.ok { color: var(--ok); border-color: rgba(60,207,145,0.4); }
+    .badge.warn { color: var(--warn); border-color: rgba(245,166,35,0.4); }
+    .badge.err { color: var(--err); border-color: rgba(255,92,119,0.4); }
+    .badge.accent { color: var(--accent); border-color: rgba(108,140,255,0.45); }
+    select, input, textarea, button {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 13.5px;
+      font-family: inherit;
+    }
+    button {
+      cursor: pointer;
+      background: var(--accent);
+      color: #fff;
+      border-color: transparent;
+      font-weight: 600;
+      transition: background 0.15s;
+    }
+    button:hover { background: var(--accent-hover); }
+    button.ghost {
+      background: var(--panel-2);
+      color: var(--text);
+      border-color: var(--border);
+    }
+    button.ghost:hover { border-color: var(--accent); }
+    nav.tabs {
+      display: flex;
+      gap: 6px;
+      padding: 10px 24px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      overflow-x: auto;
+    }
+    nav.tabs button {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid transparent;
+      padding: 7px 14px;
+    }
+    nav.tabs button.active {
+      background: var(--panel-2);
+      color: var(--text);
+      border-color: var(--accent);
+    }
+    main {
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 20px 24px 60px;
+    }
+    .grid { display: grid; gap: 16px; }
+    .grid-2 { grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); }
+    .grid-3 { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 18px;
+    }
+    .card h3 { margin: 0 0 10px; font-size: 15.5px; display: flex; justify-content: space-between; align-items: center; }
+    .muted { color: var(--muted); font-size: 13px; }
+    pre, textarea.code {
+      width: 100%;
+      background: #0b0d12;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      color: #d6deff;
+      font-family: "JetBrains Mono", Consolas, monospace;
+      font-size: 12.5px;
+      white-space: pre-wrap;
+      word-break: break-word;
+      max-height: 440px;
+      overflow-y: auto;
+    }
+    textarea.code { min-height: 220px; max-height: none; }
+    .tab-pane { display: none; }
+    .tab-pane.active { display: block; }
+    .beat-row {
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: var(--panel-2);
+      margin-bottom: 8px;
+      border-left: 3px solid var(--accent);
+    }
+    .toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 24px;
+      background: #1d2538;
+      border: 1px solid var(--accent);
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-size: 13.5px;
+      display: none;
+      z-index: 100;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span>NovelForge Studio</span>
+      <span class="badge accent">v0.3.0</span>
+      <span class="badge">网页端零 Token 桥接模式</span>
+    </div>
+    <div class="toolbar" style="margin:0">
+      <label class="muted">当前作品：</label>
+      <select id="projectSelect" onchange="loadProject(this.value)"></select>
+      <label class="muted">默认自主权：</label>
+      <select id="autonomySelect" onchange="updateAutonomy(this.value)">
+        <option value="1">Lv.1 辅助写作（逐章扩写）</option>
+        <option value="2">Lv.2 人机协作（AI排分镜+审稿）</option>
+        <option value="3">Lv.3 半自动连写（遇分支暂停）</option>
+        <option value="4">Lv.4 全自动推演</option>
+      </select>
+      <span id="conflictHeaderBadge" class="badge ok">冲突工单: 0</span>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button class="active" onclick="switchTab('blueprint', this)">1. 章节蓝图 & Gemini 出题</button>
+    <button onclick="switchTab('ledger', this)">2. 状态账本 & 伏笔台账</button>
+    <button onclick="switchTab('canon', this)">3. 分阶段世界观 & 冲突工单</button>
+    <button onclick="switchTab('branches', this)">4. 副本分支抉择 (3+1)</button>
+    <button onclick="switchTab('linter', this)">5. 0-Token 体检 & 手术刀补丁</button>
+    <button onclick="switchTab('search', this)">6. FTS5 记忆检索</button>
+  </nav>
+
+  <main>
+    <!-- Tab 1: Blueprint -->
+    <section id="tab-blueprint" class="tab-pane active">
+      <div class="grid grid-2">
+        <div>
+          <div class="toolbar">
+            <strong>章节蓝图列表</strong>
+            <span class="muted">（已定稿章节自动只读锁定；点击未写章节一键组装 Gemini 网页端 Prompt）</span>
+          </div>
+          <div id="chapterList"></div>
+        </div>
+        <div class="card">
+          <h3>
+            <span>Gemini 网页端创作数据包预览</span>
+            <button class="ghost" onclick="copyText('promptOutput')">一键复制 Prompt</button>
+          </h3>
+          <p class="muted" id="promptMeta">点击左侧任意 planned 章节的「生成网页端 Prompt」即可动态裁剪状态账本、伏笔与同场景文风范例。</p>
+          <pre id="promptOutput">（尚未生成章节 Prompt）</pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 2: Ledger & Foreshadowing -->
+    <section id="tab-ledger" class="tab-pane">
+      <div class="toolbar">
+        <button class="ghost" onclick="triggerOutlineCascade()">模拟中途改大纲级联失效 (outline-change)</button>
+      </div>
+      <div class="grid grid-3" id="ledgerCards"></div>
+    </section>
+
+    <!-- Tab 3: Staged Canon & Conflict Tickets -->
+    <section id="tab-canon" class="tab-pane">
+      <div class="grid grid-2">
+        <div class="card">
+          <h3>分阶段世界观设定（early / mid / late）</h3>
+          <div id="canonList"></div>
+          <hr style="border-color:var(--border);margin:14px 0" />
+          <h4>新增或修改设定（自动触发软警告冲突扫描，不阻塞保存）</h4>
+          <div class="grid" style="gap:8px">
+            <input id="ruleId" placeholder="设定 ID（如 RULE-PAWN-01 修改已有规则以测试冲突工单）" />
+            <input id="ruleTitle" placeholder="设定标题" />
+            <div class="toolbar" style="margin:0">
+              <select id="ruleStage">
+                <option value="early">前期 (early)</option>
+                <option value="mid">中期 (mid)</option>
+                <option value="late">后期 (late)</option>
+              </select>
+              <select id="ruleCat">
+                <option value="世界观">世界观</option>
+                <option value="力量体系">力量体系</option>
+                <option value="规则">规则</option>
+                <option value="势力">势力</option>
+                <option value="物品">物品</option>
+              </select>
+            </div>
+            <textarea id="ruleSummary" rows="2" placeholder="一句话精准定义该阶段规则..."></textarea>
+            <button onclick="saveRule()">保存设定并执行软冲突扫描</button>
+          </div>
+        </div>
+        <div class="card">
+          <h3>软警告冲突工单（Conflict Tickets）</h3>
+          <div id="conflictList"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 4: Branch Proposals -->
+    <section id="tab-branches" class="tab-pane">
+      <div id="branchList" class="grid grid-2"></div>
+    </section>
+
+    <!-- Tab 5: Linter & Surgical Patch -->
+    <section id="tab-linter" class="tab-pane">
+      <div class="grid grid-2">
+        <div class="card">
+          <h3>
+            <span>待审正文草稿（从 Gemini 粘贴回填）</span>
+            <button onclick="runLinter()">运行 0-Token 代码体检</button>
+          </h3>
+          <div class="toolbar">
+            <label class="muted">字数下限</label><input id="minCjk" type="number" value="2500" style="width:90px" />
+            <label class="muted">字数上限</label><input id="maxCjk" type="number" value="2800" style="width:90px" />
+            <input id="editorNote" placeholder="可选：补充1条总编逻辑审稿意见" style="flex:1" />
+          </div>
+          <textarea id="draftInput" class="code" placeholder="在此粘贴 Gemini 网页端生成的章节正文..."></textarea>
+          <h4 style="margin:14px 0 6px">唯一锚点 JSON 补丁预览与校验（NF-PATCH-01）</h4>
+          <textarea id="patchJsonInput" class="code" style="min-height:110px" placeholder='[{"op_id":"P-01","anchor":"唯一原文片段","replacement":"替换后文本"}]'></textarea>
+          <div class="toolbar" style="margin-top:8px">
+            <button class="ghost" onclick="previewPatch()">校验唯一锚点并预览 Unified Diff</button>
+          </div>
+        </div>
+        <div class="card">
+          <h3>
+            <span>体检报告 / 手术刀修稿 Prompt / Diff</span>
+            <button class="ghost" onclick="copyText('patchPromptOutput')">复制手术刀修稿 Prompt</button>
+          </h3>
+          <div id="lintSummary" class="muted" style="margin-bottom:10px">等待运行体检...</div>
+          <pre id="patchPromptOutput">（运行体检后自动生成可直接发回 Gemini 的《手术刀局部精修 Prompt》）</pre>
+          <h4>Unified Diff 预览</h4>
+          <pre id="diffOutput">（尚未执行补丁预览）</pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 6: FTS5 Search -->
+    <section id="tab-search" class="tab-pane">
+      <div class="card">
+        <div class="toolbar">
+          <input id="searchQuery" placeholder="输入中文关键词（如：白桦街19号、怀表、配额、林伯庸）..." style="flex:1" onkeydown="if(event.key==='Enter')runSearch()" />
+          <select id="searchType">
+            <option value="">全部记忆层</option>
+            <option value="chapter_para">已定稿正文段落</option>
+            <option value="foreshadowing">伏笔台账</option>
+            <option value="evidence">证据条目</option>
+            <option value="canon_rule">世界观设定</option>
+          </select>
+          <button onclick="runSearch()">SQLite FTS5 检索</button>
+        </div>
+        <div id="searchResults"></div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    let currentProjectId = "";
+    let currentSnapshot = null;
+
+    function notify(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.style.display = "block";
+      setTimeout(() => { el.style.display = "none"; }, 2600);
+    }
+
+    function switchTab(name, btn) {
+      document.querySelectorAll(".tab-pane").forEach(p => p.classList.remove("active"));
+      document.querySelectorAll("nav.tabs button").forEach(b => b.classList.remove("active"));
+      document.getElementById("tab-" + name).classList.add("active");
+      btn.classList.add("active");
+    }
+
+    async function copyText(elId) {
+      const txt = document.getElementById(elId).textContent;
+      await navigator.clipboard.writeText(txt);
+      notify("已复制到剪贴板，可直接粘贴到 Gemini 网页端！");
+    }
+
+    async function initStudio() {
+      const res = await fetch("/api/projects");
+      const data = await res.json();
+      const sel = document.getElementById("projectSelect");
+      sel.innerHTML = data.projects.map(p =>
+        `<option value="${p.id}">《${p.project_name}》 (${p.settled_count}定稿/${p.planned_count}规划)</option>`
+      ).join("");
+      if (data.projects.length > 0) {
+        await loadProject(data.projects[0].id);
+      }
+    }
+
+    async function loadProject(projectId) {
+      currentProjectId = projectId;
+      const res = await fetch(`/api/projects/${projectId}`);
+      currentSnapshot = await res.json();
+      renderAll();
+    }
+
+    function renderAll() {
+      const L = currentSnapshot.ledger;
+      document.getElementById("autonomySelect").value = String(L.default_autonomy || 2);
+      const openConflicts = (L.conflict_tickets || []).filter(t => t.status === "open");
+      const cBadge = document.getElementById("conflictHeaderBadge");
+      cBadge.textContent = `冲突工单: ${openConflicts.length}`;
+      cBadge.className = "badge " + (openConflicts.length > 0 ? "warn" : "ok");
+
+      // 1. Chapters
+      const plans = Object.values(L.chapter_plans || {}).sort((a, b) => a.ch - b.ch);
+      document.getElementById("chapterList").innerHTML = plans.map(p => {
+        const isSettled = (L.settled_chapters || []).includes(p.ch) || p.status === "settled";
+        const badgeCls = isSettled ? "ok" : (p.status === "stale" ? "err" : "accent");
+        const beatsHtml = (p.beats || []).map(b =>
+          `<div class="beat-row"><strong>Beat ${b.order}</strong> <span class="badge">${b.word_budget}字</span> <span class="badge accent">${b.transition_type}</span><div class="muted">${b.summary}</div></div>`
+        ).join("");
+        const actionBtn = isSettled
+          ? `<button class="ghost" onclick="loadSettledIntoLinter(${p.ch})">载入定稿到体检台</button>`
+          : `<button onclick="preparePrompt(${p.ch})">生成网页端 Prompt</button>`;
+        return `<div class="card" style="margin-bottom:12px">
+          <h3><span>第 ${p.ch} 章《${p.title}》 <span class="badge ${badgeCls}">${isSettled ? 'settled (只读)' : p.status}</span></span>${actionBtn}</h3>
+          <div class="muted" style="margin-bottom:8px">目标：${p.goal} | 情绪(${p.emotion.start}→${p.emotion.peak}→${p.emotion.end}) | 钩子：<code>${p.hook.type}</code></div>
+          ${beatsHtml}
+        </div>`;
+      }).join("") || `<div class="card muted">暂无章节规划</div>`;
+
+      // 2. Ledger
+      const chars = Object.values(L.characters || {}).map(c =>
+        `<div style="margin-bottom:10px"><strong>${c.name}</strong> <span class="badge">${c.role}</span><div class="muted">位置：${c.location || '未定'} | 目标：${c.goal} | 资源：${(c.resources||[]).join('、')||'无'}</div></div>`
+      ).join("") || "暂无角色";
+
+      const items = Object.values(L.items || {}).map(i =>
+        `<div style="margin-bottom:10px"><strong>${i.name}</strong> <span class="badge warn">开合:${i.open_state}</span><div class="muted">持有人：${i.holder} | 位置：${i.location}<br/>${i.notes}</div></div>`
+      ).join("") || "暂无关键追踪道具";
+
+      const fList = Object.values(L.foreshadowings || {}).map(f => {
+        const cls = f.status === "orphaned" ? "err" : (f.status === "resolved" ? "ok" : "accent");
+        const orphanBtns = f.status === "orphaned"
+          ? `<div style="margin-top:6px"><button class="ghost" onclick="resolveOrphan('${f.id}','repurpose')">改写用途 (repurpose)</button> <button class="ghost" onclick="resolveOrphan('${f.id}','abandon')">放弃 (abandon)</button></div>`
+          : "";
+        return `<div style="margin-bottom:12px;padding-bottom:8px;border-bottom:1px solid var(--border)">
+          <strong>${f.id}</strong> <span class="badge ${cls}">${f.status}</span> <span class="muted">埋设:第${f.plant_ch}章</span>
+          <div>${f.question}</div>
+          <div class="muted">回收条件：${f.payoff_condition} | 推进次数：${(f.advances||[]).length}</div>
+          ${orphanBtns}
+        </div>`;
+      }).join("") || "暂无伏笔";
+
+      const evs = Object.values(L.evidence || {}).map(e =>
+        `<div style="margin-bottom:8px"><span class="badge">${e.id}</span> <span class="badge accent">${e.level}</span> <strong>${e.source}</strong>：<span class="muted">${e.claim}</span></div>`
+      ).join("") || "暂无证据记录";
+
+      document.getElementById("ledgerCards").innerHTML = `
+        <div class="card"><h3>角色与道具状态链 (NF-STATE-01)</h3><h4>角色</h4>${chars}<hr style="border-color:var(--border)"/><h4>道具开合/位置</h4>${items}</div>
+        <div class="card"><h3>伏笔生命周期台账</h3>${fList}</div>
+        <div class="card"><h3>四级可信度证据库 (NF-EVIDENCE-01)</h3>${evs}</div>
+      `;
+
+      // 3. Canon & Conflict Tickets
+      const rules = Object.values(L.canon_rules || {});
+      document.getElementById("canonList").innerHTML = rules.map(r =>
+        `<div class="beat-row" onclick="prefillRule('${r.id}')" style="cursor:pointer">
+          <strong>${r.id} · ${r.title}</strong> <span class="badge">${r.stage}</span> <span class="badge ${r.canon_locked ? 'warn':'ok'}">${r.canon_locked ? 'canon_locked' : 'editable'}</span> <span class="badge">v${r.version}</span>
+          <div class="muted">${r.summary}（点击可载入下方编辑并测试冲突工单）</div>
+        </div>`
+      ).join("") || `<div class="muted">暂无世界观设定</div>`;
+
+      document.getElementById("conflictList").innerHTML = (L.conflict_tickets || []).map(t =>
+        `<div class="card" style="margin-bottom:10px;background:var(--panel-2)">
+          <h3><span>${t.ticket_id} <span class="badge ${t.status==='open'?'warn':'ok'}">${t.status}</span></span>
+          ${t.status==='open' ? `<button class="ghost" onclick="resolveTicket('${t.ticket_id}')">标记已消解</button>` : ''}</h3>
+          <div style="font-size:13px">${t.conflict_reason}</div>
+          <div class="muted" style="margin-top:6px">受影响对象：<code>${t.affected_target.type}:${t.affected_target.id}</code><br/>建议：${(t.suggested_resolutions||[])[0] || ''}</div>
+        </div>`
+      ).join("") || `<div class="muted">当前无设定冲突工单</div>`;
+
+      // 4. Branch Proposals
+      const props = currentSnapshot.branch_proposals || [];
+      document.getElementById("branchList").innerHTML = props.map(bp => {
+        const opts = (bp.options || []).map(o => {
+          const picked = bp.selected_option_id === o.option_id;
+          return `<div class="beat-row" style="border-left-color:${picked ? 'var(--ok)' : 'var(--border)'}">
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <strong>选项 ${o.option_id} · ${o.archetype}</strong>
+              <button class="${picked ? '' : 'ghost'}" onclick="chooseBranch('${bp.decision_id}','${o.option_id}')">${picked ? '已拍板选定' : '拍板选此项'}</button>
+            </div>
+            <div style="margin-top:4px">${o.core_conflict}</div>
+            <div class="muted">跨度：${o.estimated_span || '-'} | 基调：${o.tone_pacing || '-'}</div>
+          </div>`;
+        }).join("");
+        return `<div class="card"><h3>${bp.decision_id}（目标：第 ${bp.target_chapter} 章）</h3><p class="muted">${bp.decision_point}</p>${opts}</div>`;
+      }).join("") || `<div class="card muted">当前项目暂无待拍板分支卡片（可通过 CLI <code>nf propose-options</code> 生成）</div>`;
+    }
+
+    async function preparePrompt(ch) {
+      const res = await fetch(`/api/projects/${currentProjectId}/prepare`, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({ch})
+      });
+      const data = await res.json();
+      if (!data.ok) { notify("无法生成：" + data.error); return; }
+      document.getElementById("promptMeta").textContent = `已导出：${data.prompt_file}`;
+      document.getElementById("promptOutput").textContent = data.prompt_markdown;
+      notify(`第 ${ch} 章创作数据包已组装就绪！`);
+    }
+
+    function loadSettledIntoLinter(ch) {
+      const key = "ch_" + String(ch).padStart(3, "0");
+      const txt = (currentSnapshot.settled_manuscripts || {})[key] || "";
+      document.getElementById("draftInput").value = txt;
+      document.querySelectorAll("nav.tabs button")[4].click();
+      runLinter();
+    }
+
+    async function updateAutonomy(val) {
+      await fetch(`/api/projects/${currentProjectId}/autonomy`, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({default_autonomy: Number(val)})
+      });
+      notify(`项目默认自主权已切换至 Lv.${val}`);
+    }
+
+    function prefillRule(ruleId) {
+      const r = currentSnapshot.ledger.canon_rules[ruleId];
+      if (!r) return;
+      document.getElementById("ruleId").value = r.id;
+      document.getElementById("ruleTitle").value = r.title;
+      document.getElementById("ruleStage").value = r.stage;
+      document.getElementById("ruleCat").value = r.category;
+      document.getElementById("ruleSummary").value = r.summary;
+    }
+
+    async function saveRule() {
+      const payload = {
+        id: document.getElementById("ruleId").value.trim(),
+        title: document.getElementById("ruleTitle").value.trim(),
+        stage: document.getElementById("ruleStage").value,
+        category: document.getElementById("ruleCat").value,
+        summary: document.getElementById("ruleSummary").value.trim(),
+      };
+      const res = await fetch(`/api/projects/${currentProjectId}/rule`, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!data.ok) { notify("保存失败：" + data.error); return; }
+      notify(`设定已保存！新增软警告冲突工单：${data.new_ticket_count} 条`);
+      await loadProject(currentProjectId);
+    }
+
+    async function resolveTicket(ticket_id) {
+      await fetch(`/api/projects/${currentProjectId}/resolve-conflict`, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({ticket_id, status: "resolved", note: "作者已在工作台确认消解方案"})
+      });
+      notify(`工单 ${ticket_id} 已消解`);
+      await loadProject(currentProjectId);
+    }
+
+    async function chooseBranch(decision_id, option_id) {
+      let note = "";
+      if (option_id === "CUSTOM") {
+        note = prompt("请输入你的自定义剧情走向：") || "";
+        if (!note) return;
+      }
+      const res = await fetch(`/api/projects/${currentProjectId}/select-option`, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({decision_id, option_id, note})
+      });
+      const data = await res.json();
+      if (data.ok) {
+        notify(`已锁定 ${decision_id} -> 选项 ${option_id}`);
+        await loadProject(currentProjectId);
+      }
+    }
+
+    async function triggerOutlineCascade() {
+      const fromCh = prompt("请输入从第几章开始修改后续大纲（已定稿章节保持只读，未写分镜将标为 stale）：", "4");
+      if (!fromCh) return;
+      const res = await fetch(`/api/projects/${currentProjectId}/outline-change`, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({from_chapter: Number(fromCh), reason: "作者在 Web 工作台调整后续大纲"})
+      });
+      const data = await res.json();
+      if (data.ok) {
+        notify(`级联完成：失效未写章 [${data.staled_downstream_chapters}]，孤立伏笔 [${data.orphaned_foreshadowings}]`);
+        await loadProject(currentProjectId);
+      }
+    }
+
+    async function resolveOrphan(id, action) {
+      await fetch(`/api/projects/${currentProjectId}/resolve-orphan`, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({id, action, new_ref: "VOL1-NEW-ARC"})
+      });
+      notify(`孤立伏笔 ${id} 已处理 (${action})`);
+      await loadProject(currentProjectId);
+    }
+
+    async function runLinter() {
+      const text = document.getElementById("draftInput").value;
+      const min_cjk = Number(document.getElementById("minCjk").value);
+      const max_cjk = Number(document.getElementById("maxCjk").value);
+      const note = document.getElementById("editorNote").value;
+      const res = await fetch(`/api/projects/${currentProjectId}/lint`, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({text, min_cjk, max_cjk, notes: note ? [note] : []})
+      });
+      const data = await res.json();
+      if (!data.ok) return;
+      const R = data.report;
+      const fp = R.fingerprint;
+      document.getElementById("lintSummary").innerHTML =
+        `<span class="badge ${R.passed ? 'ok':'err'}">${R.passed ? 'PASS (0硬伤)' : 'PATCH ('+R.hard_error_count+'处硬伤)'}</span> ` +
+        `汉字数: <strong>${R.cjk_count}</strong> | 段落: ${R.paragraph_count} | 短段比: ${fp.short_paragraph_ratio} | 对话比: ${fp.dialogue_cjk_ratio}`;
+      document.getElementById("patchPromptOutput").textContent = data.surgical_patch_prompt;
+    }
+
+    async function previewPatch() {
+      let patches = [];
+      try { patches = JSON.parse(document.getElementById("patchJsonInput").value); }
+      catch (e) { notify("JSON 格式有误：" + e.message); return; }
+      const text = document.getElementById("draftInput").value;
+      const res = await fetch(`/api/projects/${currentProjectId}/preview-patch`, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({text, patches})
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        document.getElementById("diffOutput").textContent = "唯一锚点校验失败：\n" + (data.errors || []).join("\n");
+        return;
+      }
+      document.getElementById("diffOutput").textContent =
+        `[校验通过] 净字数变化: ${data.net_cjk_delta} | 原段落逐字保留率: ${(data.paragraph_preservation_ratio*100).toFixed(1)}%\n\n` +
+        data.unified_diff;
+    }
+
+    async function runSearch() {
+      const q = document.getElementById("searchQuery").value.trim();
+      const type = document.getElementById("searchType").value;
+      if (!q) return;
+      const res = await fetch(`/api/projects/${currentProjectId}/search?q=${encodeURIComponent(q)}&type=${encodeURIComponent(type)}`);
+      const data = await res.json();
+      document.getElementById("searchResults").innerHTML = (data.hits || []).map(h =>
+        `<div class="beat-row"><strong>${h.doc_type} · ${h.ref_id}</strong> <span class="badge">第${h.chapter}章</span> <span class="badge ok">BM25: ${h.score}</span><div style="margin-top:4px">${h.snippet}</div></div>`
+      ).join("") || `<div class="muted">未检索到匹配项</div>`;
+    }
+
+    initStudio();
+  </script>
+</body>
+</html>

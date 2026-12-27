@@ -3,6 +3,19 @@
 All notable changes to **NovelForge** will be documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/lang/zh-CN/).
 
+## [0.3.0] - 2026-12-27
+
+### Added
+- **Local HTTP REST Server & Web Studio Visual Workbench (`novelforge.server` + `web/studio.html`)**:
+  - Zero-dependency `ThreadingHTTPServer` (`nf serve --projects-root projects --port 8765`) sharing 100% of the deterministic engine core with CLI and Agent Skill.
+  - Six-tab dark-mode visual workbench: (1) Chapter Blueprint & 1-click Gemini Prompt export, (2) Character/Item/Evidence Ledger & Foreshadowing Timeline with mid-stream outline cascade, (3) Staged Worldview Editor (`early / mid / late`) & live Soft-Warning Conflict Tickets, (4) `3+1` Plot Branch Option Cards, (5) 0-Token Prose Linter & Unique-Anchor Surgical Patch Diff Previewer, and (6) SQLite FTS5 Memory Search.
+- **Outline Migration Importer & Real Bootstrapped Projects (`novelforge.engine.importer`)**:
+  - `nf import-migration` converts Layer B' migrated outline JSONs directly into full NovelForge workspaces with progressive Beat word budgets, characters, evidence, and foreshadowings.
+  - `scripts/bootstrap_demo_projects.py` & pre-bootstrapped `projects/shenyan_pawnshop` (Ch 1–3 settled + Ch 4 planned) and `projects/quota_less_city` (5-chapter migrated outline).
+  - Workspace & global Antigravity/Codex Skill installer (`install_skill_targets`).
+- **Privacy & Copyright Hygiene**:
+  - Switched GitHub repository to Public while strictly ignoring all analyzed author style preference `.md`/`.json` files (`**/styles/authors/*`, `*写作偏好*.md`, `*文风指南*.md`).
+
 ## [0.2.0] - 2026-12-27
 
 ### Added

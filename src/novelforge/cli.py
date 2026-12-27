@@ -18,6 +18,7 @@ from .engine.conflict import (
     resolve_conflict_ticket,
     update_rule_with_soft_conflict_check,
 )
+from .engine.importer import import_outline_migration
 from .engine.index import search_project
 from .engine.ledger import (
     cascade_outline_change,
@@ -207,6 +208,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_learn.add_argument("--project", type=Path, default=None)
     p_learn.add_argument("--profile-id", default="default")
     p_learn.add_argument("--emit-learning-prompt", type=Path, default=None)
+
+    # 14. import-migration & serve (v0.3.0)
+    p_imp = sub.add_parser("import-migration", help="Bootstrap a project workspace from a Layer B' migrated outline JSON")
+    p_imp.add_argument("project_dir", type=Path)
+    p_imp.add_argument("--migration-json", type=Path, required=True)
+    p_imp.add_argument("--era", choices=["premodern", "modern"], default="modern")
+
+    p_srv = sub.add_parser("serve", help="Start the local NovelForge Web Studio visual workbench")
+    p_srv.add_argument("--projects-root", type=Path, default=Path("projects"))
+    p_srv.add_argument("--host", default="127.0.0.1")
+    p_srv.add_argument("--port", type=int, default=8765)
 
     return parser
 
@@ -423,6 +435,17 @@ def main(argv: list[str] | None = None) -> int:
                 args.emit_learning_prompt.write_text(l_md, encoding="utf-8")
                 summary["emitted_learning_prompt"] = str(args.emit_learning_prompt)
             _emit({"ok": True, **summary})
+            return 0
+
+        if args.command == "import-migration":
+            res = import_outline_migration(args.project_dir, args.migration_json, era_preset=args.era)
+            _emit({"ok": True, **res})
+            return 0
+
+        if args.command == "serve":
+            from .server import run_studio_server
+
+            run_studio_server(args.projects_root, host=args.host, port=args.port)
             return 0
 
     except Exception as exc:
