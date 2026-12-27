@@ -2,6 +2,8 @@
 
 **NovelForge** 是一个面向超长篇中文网络小说（兼容短中篇与全题材混合）的**确定性创作核心引擎 + 可视化 Web Studio 工作台 + Agent Skill（兼容 Antigravity 与 Codex）**。
 
+写作质量迭代与发布依据见[优化方案与对照试验](docs/writing-quality.md)。
+
 ## 用工作台完成第一章
 
 在项目目录运行 `.\nf.cmd serve`，打开工作台。点击「新建作品」填写书名、题材、主角、性格与动机。已有书可直接进入「连载创作」。
