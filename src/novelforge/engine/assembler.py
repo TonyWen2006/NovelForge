@@ -15,8 +15,10 @@ from pathlib import Path
 from typing import Any
 
 from ..schemas.state import ChapterPlan, ForeshadowingStatus
+from .storage import atomic, put
 from .ledger import load_ledger, load_style_profile
 from .linter import LintReport, split_body_paragraphs
+from .repetition import recommend_due_callbacks
 
 CHAPTER_SPLIT_RE = re.compile(
     r"(?m)^[ \t]*(?:第[零一二三四五六七八九十百千万0-9]+章[^\n]*)$"
@@ -30,8 +32,12 @@ def _load_previous_chapter_tail(project_dir: Path, prev_ch: int, tail_chars: int
     if not settled_file.exists():
         return f"（未找到第 {prev_ch} 章已定稿正文）"
     paras = split_body_paragraphs(settled_file.read_text(encoding="utf-8"), exclude_title_line=True)
-    joined = "\n\n".join(paras)
-    return joined[-tail_chars:] if len(joined) > tail_chars else joined
+    tail = []
+    for para in reversed(paras):
+        if tail and len("\n\n".join(tail)) + len(para) + 2 > tail_chars:
+            break
+        tail.insert(0, para)
+    return "\n\n".join(tail)
 
 
 def assemble_chapter_prompt(project_dir: Path, ch: int) -> Path:
@@ -47,119 +53,113 @@ def assemble_chapter_prompt(project_dir: Path, ch: int) -> Path:
             "Please update or regenerate the ChapterPlan before preparing the prompt."
         )
 
-    orphaned = [
-        f for f in ledger.foreshadowings.values() if f.status == ForeshadowingStatus.ORPHANED.value
-    ]
+    if ch in ledger.settled_chapters or ch != max(ledger.settled_chapters, default=0) + 1:
+        raise RuntimeError("仅允许为下一未定稿章生成正式创作包")
+    if ch > 1 and not (project_dir / "chapters/settled" / f"ch_{ch-1:03d}.md").exists():
+        raise RuntimeError("缺少上一章定稿文件")
     style = load_style_profile(project_dir, ledger.active_style_profile)
-    prev_tail = _load_previous_chapter_tail(project_dir, ch - 1)
-
-    prev_hook = ledger.recent_hook_types[-1]["hook_type"] if ledger.recent_hook_types else "无"
-    era_line = "、".join(style.era_blacklist[:20]) if style.era_blacklist else "（无特定时代禁词）"
-    banned_line = "、".join(style.banned_phrases[:20])
-
-    # Format active characters & item states (NF-STATE-01)
-    char_lines = [
-        f"- **{c.name}**（{c.role} | 位置:{c.location or '未定'} | 状态:{c.condition}）：目标={c.goal or '无'}；持有资源={', '.join(c.resources) or '无'}"
-        for c in ledger.characters.values()
-    ] or ["- （暂无已登记角色状态）"]
-
-    item_lines = [
-        f"- **{it.name}** [`{it.item_id}`]：持有人={it.holder} | 位置={it.location} | **开合/锁状态={it.open_state}** | 状态={it.condition} {f'({it.notes})' if it.notes else ''}"
-        for it in ledger.items.values()
-    ] or ["- （暂无关键追踪道具）"]
-
-    # Evidence tier reminders (NF-EVIDENCE-01)
-    recent_evidence = sorted(ledger.evidence.values(), key=lambda e: e.chapter, reverse=True)[:8]
-    ev_lines = [
-        f"- [`{e.id}` | 可信度:**{e.level}** | 来源:{e.source}] {e.claim}"
-        for e in recent_evidence
-    ] or ["- （暂无历史证据条目）"]
-
-    # Foreshadowing instructions for this chapter
-    beat_f_ids = {fid for b in plan.beats for fid in b.foreshadowing_refs}
-    f_lines: list[str] = []
-    for fid in sorted(beat_f_ids):
-        if fid in ledger.foreshadowings:
-            f = ledger.foreshadowings[fid]
-            f_lines.append(
-                f"- **[本章关联伏笔 `{f.id}` | 当前状态:{f.status}]** 核心悬念：{f.question}（回收条件：{f.payoff_condition}）——注意：重复旧线索不算推进，必须提供新观察或影响角色行动！"
-            )
-    if orphaned:
-        for of in orphaned:
-            f_lines.append(
-                f"- **[孤立伏笔提醒 `{of.id}`]**：因大纲变更处于 `orphaned`（{of.orphan_reason}），禁止按旧计划强行回收。"
-            )
-    if not f_lines:
-        f_lines.append("- （本章无强制绑定伏笔）")
-
+    previous = ledger.chapter_plans.get(ch - 1)
+    same_view = not plan.pov_id or (previous is not None and previous.pov_id == plan.pov_id)
+    prev_tail = (_load_previous_chapter_tail(project_dir, ch - 1) if same_view or ch == 1
+                 else "视角已切换或前章视角未知，仅从当前人物可知的事实起笔。")
+    decision_lines = []
+    for path in sorted((project_dir / "outlines/branch_proposals").glob("*.json")):
+        data = json.loads(path.read_text(encoding="utf8"))
+        if data["target_chapter"] != ch:
+            continue
+        choice = next((o for o in data["options"] if o["option_id"] == data.get("selected_option_id")), None)
+        if not choice:
+            raise RuntimeError("请先选择剧情分支")
+        decision_lines.append(f'{data["decision_id"]} / {choice["option_id"]} v{data.get("revision",0)} · '
+                              f'{choice["core_conflict"]} {data.get("author_override_note","")}'.rstrip())
+    pov = ledger.characters.get(plan.pov_id)
+    if plan.pov_id and not pov:
+        raise ValueError("未知视角人物")
+    cast = set(plan.cast_ids)
+    if pov:
+        cast.add(pov.char_id)
+    if cast - ledger.characters.keys():
+        raise ValueError("未知在场角色")
+    people = [c for c in ledger.characters.values() if c.last_updated_ch <= max(1,ch-1)
+              and (c.char_id in cast or not cast)]
+    char_lines = [f"{c.name} · {c.role} · {c.location} · {c.condition}" +
+                  (f" · {c.core_trait} · {c.goal} · {', '.join(c.resources)}" if c == pov or not pov else "")
+                  for c in people]
+    holders = {c.name for c in people} | cast
+    items = [it for it in ledger.items.values() if it.last_updated_ch <= max(1,ch-1)
+             and (not cast or it.holder in holders)]
+    item_lines = [f"{it.name} · {it.holder} · {it.location} · {it.open_state} · {it.condition}" for it in items]
+    known = set(pov.known_evidence_ids) if pov else set(ledger.evidence)
+    eligible = {e.id:e for e in ledger.evidence.values() if e.chapter < ch and e.id in known}
+    if set(plan.evidence_refs) - eligible.keys():
+        raise ValueError("绑定证据尚不可见，检查知情人和时间")
+    ids = list(dict.fromkeys(plan.evidence_refs))
+    thread_ids = sorted({fid for b in plan.beats for fid in b.foreshadowing_refs})
+    active = {fid: f for fid in thread_ids if (f := ledger.foreshadowings.get(fid))
+              and f.status in {"planted", "advancing", "partial_payoff"} and f.plant_ch < ch}
+    # Round-robin across threads so a long thread cannot crowd out the others.
+    sources = {fid: [i for i in f.evidence_refs if i in eligible] for fid, f in active.items()}
+    for offset in range(max(map(len, sources.values()), default=0)):
+        for refs in sources.values():
+            if offset < len(refs) and refs[offset] not in ids:
+                ids.append(refs[offset])
+        if len(ids) >= 8:
+            break
+    ids.extend(e.id for e in sorted(eligible.values(), key=lambda e:-e.chapter) if e.id not in ids)
+    ids = ids[:max(8,len(plan.evidence_refs))]
+    ev_lines = [f"{e.id} · 第{e.chapter}章 · {e.level} · {e.source} · {e.claim}" for e in map(eligible.get,ids)]
+    stages = ["early","mid","late"]
+    rules = [r for r in ledger.canon_rules.values() if stages.index(r.stage)<=stages.index(ledger.current_stage)
+             and (not plan.rule_refs or r.id in plan.rule_refs) and r.certainty != "hypothesis"]
+    if set(plan.rule_refs) - {r.id for r in rules}:
+        raise ValueError("规则不存在、尚未生效或仅为假说")
+    rule_lines = [f"{r.id} · {r.summary}" for r in rules]
+    f_lines = []
+    for fid in thread_ids:
+        if fid in active:
+            f = active[fid]
+            if set(f.evidence_refs).issubset(eligible):
+                f_lines.append(f"{fid} · {f.question}")
+        elif fid in ledger.planned_threads and ledger.planned_threads[fid]["plant_ch"] == ch:
+            f_lines.append(f"{fid} · 本章新问题 · {ledger.planned_threads[fid]['question']}")
+    callbacks = recommend_due_callbacks(project_dir, ledger, plan)
+    preview = {"revision":ledger.revision, "pov":pov.name if pov else "未限定（旧版兼容）",
+               "cast":[c.name for c in people], "evidence":ids,
+               "rules":[r.id for r in rules], "decisions":decision_lines,
+               "excluded_count":len(ledger.evidence)-len(ids),
+               "editor_only":[cb.trigger_reason for cb in callbacks]}
     # Beat sheet formatting
     beat_lines: list[str] = []
     primary_scene_type = "general"
     for b in sorted(plan.beats, key=lambda x: x.order):
         if primary_scene_type == "general" and b.scene_type != "general":
             primary_scene_type = b.scene_type
-        f_tag = f" | 关联伏笔:{','.join(b.foreshadowing_refs)}" if b.foreshadowing_refs else ""
-        p_tag = f" | 结构功能:{b.pattern_function_id}" if b.pattern_function_id else ""
-        beat_lines.append(
-            f"- **Beat {b.order}（约 {b.word_budget} 汉字 | 转场：`{b.transition_type}` | 地点：{b.location or '承接前场'}{f_tag}{p_tag}）**：\n"
-            f"  {b.summary}"
-        )
+        beat_lines.append(f"{b.location or '承接前场'}。{b.summary}")
+    preview["beats"] = [b.to_dict() for b in sorted(plan.beats, key=lambda x: x.order)]
+    preview["thread_evidence"] = {fid: [i for i in refs if i in ids] for fid, refs in sources.items()}
+    preview["scene_signature"] = plan.scene_signature
 
-    exemplar_text = (
-        style.exemplars.get(primary_scene_type)
-        or next(iter(style.exemplars.values()), "（未配置原文范例，请严格遵循上方文风指南）")
-    )
-
-    detail_str = " / ".join(f"{k}:{v}%" for k, v in plan.detail_budget.items())
-
-    prompt_md = f"""你现在是一名起点/番茄头部中文网文职业写手。请严格依据以下【NovelForge v2 创作数据包】撰写 **第 {plan.ch} 章《{plan.title}》** 正文。直接输出正文内容（首行写“第{plan.ch}章 {plan.title}”），不要任何开场白、章节总结或解释。
-
-### 1. 本章确定性门禁红线（违反任一条即判定废稿）
-- **精确字数区间（NF-LENGTH-01）**：纯汉字数（不含标点与标题）必须严格落在 **{plan.target_min_cjk} – {plan.target_max_cjk} 字** 之间。
-- **去 AI 味与禁词（NF-CLICHE-01）**：严禁出现 `{banned_line}`；严禁替读者做抽象情绪总结，情绪必须转化为生理反应、具体动作或对话停顿；严禁夹杂任何英文单词（NF-LANG-01）。
-- **时代与世界观防穿帮（NF-ERA-01）**：严禁出现以下违和现代词：`{era_line}`。
-- **道具状态链与证据边界（NF-STATE-01 / NF-EVIDENCE-01）**：严格遵守下方登记的**道具开合/上锁/持有人状态**；隔着封闭空间只允许描写可感知的声音/震动，严禁透视；角色的推理必须区分“亲眼所见（witnessed）、登记记录（recorded）、他人口述（reported）与主观推测（hypothesis）”，不得把记录或口述直接当成既定事实！
-- **电影感转场（拒绝“他从A走到了B”机械报幕）**：
-  - `continuous_bridge`：仅在移动途中有关键对话、信息增量或情绪拉扯时实写；
-  - `hard_cut`：严禁交代赶路过程，直接从新场景的第一个动作、声响或台词切入；
-  - `time_skip`：空行后用一句具象时间/环境细节落地结果；
-  - `hook_match_cut`：紧接上一幕结尾的物件、声音或疑问直接切入。
-- **拒绝工具人打卡**：所有行为与伏笔触发必须符合角色当下的真实利益与风险权衡。
-
-### 2. 上下文、状态账本与记忆锚点
-- **上一章结尾原文衔接**：
-```text
-{prev_tail}
-```
-- **在场角色当前状态**：
-{chr(10).join(char_lines)}
-- **关键道具状态链（注意开合与位置！）**：
-{chr(10).join(item_lines)}
-- **已知证据与可信度边界**：
-{chr(10).join(ev_lines)}
-- **伏笔推进要求**：
-{chr(10).join(f_lines)}
-
-### 3. 本章目标、分镜节拍与节奏预算
-- **本章核心剧情目标**：{plan.goal}
-- **详略权重预算（合计100%）**：{detail_str}
-- **预期情绪波形（-5..+5）**：章首 `{plan.emotion.get('start', 0)}` → 峰值 `{plan.emotion.get('peak', 2)}` → 章末 `{plan.emotion.get('end', 1)}`
-- **章末钩子要求**：类型必须为 **`{plan.hook.get('type', 'question')}`**（上一章钩子为 `{prev_hook}`，严禁机械重复同一种收尾姿势！）—— {plan.hook.get('text', '')}
-
-#### 分镜节拍（Beat Sheet）：
-{chr(10).join(beat_lines)}
-
-### 4. 动态加载文风指南（`{style.name}` v{style.version}）
-{style.rules_markdown}
-
-#### 同场景语感锚点范例（仅对齐句式呼吸与冷幽默语感，严禁照抄原书人物与事件）：
-> {exemplar_text.replace(chr(10), chr(10) + "> ")}
-
-现在，请直接开始撰写第 {plan.ch} 章正文：
-"""
+    exemplar = style.exemplars.get(primary_scene_type, "")
+    sections = [
+        (f"第{ch}章 {plan.title}", [f"请只写正文，首行保留章名。目标 {plan.target_min_cjk}–{plan.target_max_cjk} 汉字。",
+                                  plan.goal, *decision_lines]),
+        ("前章收束", [prev_tail]),
+        ("视角与在场人物" if cast else "人物背景（不代表在场）", char_lines),
+        ("道具 · 封闭物只写可感知的信息", item_lines),
+        ("生效规则", rule_lines),
+        ("可用证据 · 区分亲见、记录、口述与猜测", ev_lines),
+        ("未解问题 · 不提前揭底", f_lines),
+        ("场景意图 · 让前一个选择引出后果，可合并场景，勿逐条复述", beat_lines),
+        ("收束", [plan.hook.get("text","")]),
+        ("语感", [style.rules_markdown, "对白里各人有各人的打算。读者能从动作或答非所问中看出的意思，留给读者。"]),
+        ("同场景参考 · 不复写内容", [exemplar] if exemplar else []),
+        ("本书避免使用的时代错位词", ["、".join(style.era_blacklist)] if style.era_blacklist else []),
+    ]
+    prompt_md = "\n\n".join("### " + title + "\n" + "\n".join(lines) for title,lines in sections if lines)
     out_path = project_dir / "prompts" / f"ch_{ch:03d}_create_prompt.md"
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(prompt_md, encoding="utf-8")
+    atomic(out_path, prompt_md.encode())
+    put(out_path.with_suffix(".context.json"), preview)
     return out_path
 
 

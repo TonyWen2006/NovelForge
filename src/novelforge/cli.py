@@ -122,6 +122,7 @@ def build_parser() -> argparse.ArgumentParser:
     # 7. lint
     p_lint = sub.add_parser("lint", help="Run 0-token deterministic prose linter and style fingerprinter")
     p_lint.add_argument("manuscript", type=Path)
+    p_lint.add_argument("--ch", type=int)
     p_lint.add_argument("--project", type=Path, default=None)
     p_lint.add_argument("--min-cjk", type=int, default=2400)
     p_lint.add_argument("--max-cjk", type=int, default=2850)
@@ -292,6 +293,12 @@ def main(argv: list[str] | None = None) -> int:
                 if ledger.recent_hook_types:
                     prev_hook = ledger.recent_hook_types[-1].get("hook_type")
 
+            plan = None
+            if args.project and args.ch:
+                plan = ledger.chapter_plans.get(args.ch)
+                if plan:
+                    args.min_cjk, args.max_cjk = plan.target_min_cjk, plan.target_max_cjk
+                prev_hook = next((h["hook_type"] for h in ledger.recent_hook_types if h["ch"] == args.ch-1),None)
             report = lint_chapter(
                 text,
                 min_cjk=args.min_cjk,
@@ -299,7 +306,11 @@ def main(argv: list[str] | None = None) -> int:
                 banned_phrases=banned,
                 era_blacklist=era_words,
                 previous_hook_type=prev_hook,
+                current_hook_type=plan.hook.get("type") if plan else None,
             )
+            if args.project:
+                from .engine.repetition import check_cross_chapter_repetition
+                report.warnings.extend(check_cross_chapter_repetition(text,args.project,args.ch).issues)
             out_payload = report.to_dict()
             if args.emit_patch_prompt is not None:
                 patch_md = assemble_surgical_patch_prompt(

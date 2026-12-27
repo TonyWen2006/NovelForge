@@ -21,6 +21,8 @@ from novelforge.schemas.state import BeatPlan, ChapterPlan
 
 def bootstrap_all() -> None:
     projects_root = ROOT / "projects"
+    if any((projects_root / name / "state/ledger.json").exists() for name in ("quota_less_city","shenyan_pawnshop")):
+        raise FileExistsError("演示书已存在，请使用新的项目目录")
     projects_root.mkdir(parents=True, exist_ok=True)
 
     # 1. Import《无配额之城》from Phase 0 Round 3 B' migrated outline
@@ -120,6 +122,7 @@ def bootstrap_all() -> None:
                     {
                         "id": "F-01",
                         "action": "plant",
+                        "evidence_refs": ["EV-01", "EV-02"],
                         "question": "已烧毁拆平的白桦街19号为何出现在当票上？表盖刻字指代的“它”是谁？",
                         "payoff_condition": "核实林姓原户主去向、怀表甲字编号来源及当铺旧暗记真相",
                         "planned_payoff_ref": "VOL1-ARC1-CH06",
@@ -175,6 +178,7 @@ def bootstrap_all() -> None:
                         "role": "主角",
                         "core_trait": "前法医，冷静克制、内心冷吐槽",
                         "goal": "前往南湾街旧货巷后排核查林伯庸暂转记录",
+                        "known_evidence_ids": [f"EV-{i:02}" for i in range(1,9)],
                         "location": "前往南湾街途中",
                         "resources": ["铁皮茶盒（内封黄铜怀表）", "白桦街当票", "木牌暗记临摹小本子"],
                     },
@@ -190,10 +194,13 @@ def bootstrap_all() -> None:
                 "evidence": [
                     {
                         "id": "EV-05",
-                        "source": "迁居副册记录与老刘口述",
+                        "source": "迁居副册",
                         "level": "recorded",
-                        "claim": "原户主林伯庸暂转南湾街旧货巷后排未办结；旧址木牌背面有左缺口方框记号",
-                    }
+                        "claim": "原户主林伯庸暂转南湾街旧货巷后排未办结，实际入住未确认",
+                    },
+                    {"id":"EV-06","source":"老刘","level":"reported","claim":"去年五月底有人签字领取物料，身份待核。"},
+                    {"id":"EV-07","source":"沈砚现场观察","level":"witnessed","claim":"残木牌背面为左缺口方框，门牌号码不完整。"},
+                    {"id":"EV-08","source":"阿福回忆","level":"reported","claim":"旧收货暗记开口朝右，还需查验。"}
                 ],
                 "foreshadowing_updates": [
                     {
@@ -208,6 +215,7 @@ def bootstrap_all() -> None:
 
     for ch_num, title, goal, htype, src_md, delta in ch_files:
         plan = ChapterPlan(
+            pov_id="CHAR-SHEN",
             ch=ch_num,
             title=title,
             goal=goal,
@@ -226,7 +234,7 @@ def bootstrap_all() -> None:
             src_md,
             delta=delta,
             referenced_rule_ids=["RULE-PAWN-01"] if ch_num == 1 else [],
-            force=True,
+            force=False,
         )
 
     # Plan Chapter 4 + Branch Proposals so it's immediately ready in CLI & Web Studio!
@@ -242,7 +250,7 @@ def bootstrap_all() -> None:
                     "option_id": "A",
                     "archetype": "稳健调查（双线暗记印证）",
                     "core_conflict": "旧货巷住户并非林伯庸本人，而是代收信件的修表旧徒，同时屋内发现半枚右缺口印章。",
-                    "foreshadowing_impact": {"payoff": [], "advance": ["F-01"], "plant": ["F-02（舅舅失踪前与林伯庸的私下当约）"]},
+                    "foreshadowing_impact": {"payoff": [], "advance": ["F-01"], "plant": ["F-02（舅舅生前与林伯庸的私下当约）"]},
                     "character_deltas": ["沈砚锁定当夜送表女人的真实身份线索"],
                     "estimated_span": "1-2 章",
                     "tone_pacing": "克制悬疑 / 证据拼图",
@@ -277,7 +285,11 @@ def bootstrap_all() -> None:
     plan4 = ChapterPlan(
         ch=4,
         title="旧货巷后排",
-        goal="摸排南湾街旧货巷暂住处，用法医勘验细节识破代住人谎言并推进左右缺口暗记线索",
+        pov_id="CHAR-SHEN",
+        rule_refs=["RULE-PAWN-01"],
+        evidence_refs=["EV-03","EV-04","EV-05","EV-07","EV-08"],
+        scene_signature={"method":"拒签试探","result":"得到取件期限"},
+        goal="阿福已分头回铺。沈砚要弄清谁认得当表女人，先问线索来源，别再花钱查册。",
         outline_ref="VOL1-ARC1",
         target_min_cjk=2550,
         target_max_cjk=2750,
@@ -296,7 +308,7 @@ def bootstrap_all() -> None:
                 850,
                 "continuous_bridge",
                 "后排三号门前",
-                "看门老妇或代租客出面搪塞，沈砚凭门框油渍高度与女性风衣滴水痕迹试探出昨晚曾有女人仓皇来过。",
+                "代收信的修表旧徒催沈砚签收，沈砚要先验物。让对方对当票的反应引出疑问，不能凭水迹认人。",
                 scene_type="dialogue",
                 foreshadowing_refs=["F-01"],
             ),
@@ -306,15 +318,19 @@ def bootstrap_all() -> None:
                 1250,
                 "hook_match_cut",
                 "旧货巷杂物间窗边",
-                "确认林伯庸半年前已失联，但在窗台旧木匣边瞥见与恒昌当配对的右缺口印记；随身铁皮茶盒内怀表忽然传来极其轻微的停顿异响，停在抉择悬念收尾。",
+                "旧徒取出半枚右缺口印章。沈砚拿临摹图比对，不确定来源。最后让对方说出取匣期限。",
                 scene_type="thriller",
                 foreshadowing_refs=["F-01"],
             ),
         ],
         detail_budget={"investigation": 50, "dialogue": 35, "atmosphere": 15},
         emotion={"start": -1, "peak": 2, "end": -2},
-        hook={"type": "deadline", "text": "代租客透露今晚十点前有人会来取走林伯庸留下的最后一只木匣"},
+        hook={"type": "deadline", "text": "旧徒声称今晚十点前有人会来取走林伯庸留下的最后一只木匣"},
     )
+    from novelforge.engine.ledger import load_style_profile, save_style_profile
+    style = load_style_profile(sy_dir, "default")
+    style.exemplars["dialogue"] = "差归差，账不能这么算。"
+    save_style_profile(sy_dir, style)
     upsert_chapter_plan(sy_dir, plan4)
     assemble_chapter_prompt(sy_dir, 4)
 

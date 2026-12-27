@@ -9,11 +9,16 @@ build/
 .pytest_cache/
 .coverage
 
-# Local NovelForge runtime backups & SQLite index caches
+# Local NovelForge runtime backups, SQLite caches & local API key configs (NEVER commit secrets!)
 .nf_backups/
+.nf_providers.local.json
+*.local.json
 *.sqlite3
 *.sqlite3-journal
 *.sqlite3-wal
+*.sqlite3-shm
+**/state/pending.json
+.nf-*
 
 # Exclude local files containing third-party copyrighted novel excerpts or analyzed author preference .md files
 phase0_prompts/01_模板A_明克街13号_文风蒸馏.md

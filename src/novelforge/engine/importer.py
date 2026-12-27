@@ -55,11 +55,11 @@ def import_outline_migration(
         )
 
     # 2. Foreshadowing ledger
+    ledger.outline_source = raw
     for f_data in mig.foreshadowing_ledger:
         f_entry = ForeshadowingEntry.from_dict(f_data)
         # Pre-seed initial planted state so chapter-by-chapter writing can advance it naturally
-        f_entry.status = "planted"
-        ledger.foreshadowings[f_entry.id] = f_entry
+        ledger.planned_threads[f_entry.id] = f_data
 
     # 3. Chapters & BeatPlans
     transitions = [
@@ -89,8 +89,8 @@ def import_outline_migration(
             budget = max(300, int(round(avg_total * weights[b_idx] / 50.0) * 50))
             f_refs = [
                 fid
-                for fid, f_obj in ledger.foreshadowings.items()
-                if f_obj.plant_ch == ch_num or any(int(a.get("ch", 0)) == ch_num for a in f_obj.advances)
+                for fid, f_obj in ledger.planned_threads.items()
+                if f_obj["plant_ch"] == ch_num or any(int(a.get("ch", 0)) == ch_num for a in f_obj.get("advances", []))
             ]
             beat_plans.append(
                 BeatPlan(
@@ -110,6 +110,7 @@ def import_outline_migration(
             title=str(ch_raw.get("title", f"第{ch_num}章")),
             goal=str(ch_raw.get("goal", "")),
             outline_ref="VOL1-MIGRATED",
+            pov_id="CHAR-PROTAG" if mig.protagonist else "",
             target_min_cjk=target_min_cjk,
             target_max_cjk=target_max_cjk,
             beats=beat_plans,
@@ -128,7 +129,7 @@ def import_outline_migration(
         "project_dir": str(project_dir),
         "project_name": ledger.project_name,
         "characters_imported": len(ledger.characters),
-        "foreshadowings_imported": len(ledger.foreshadowings),
+        "foreshadowings_imported": len(ledger.planned_threads),
         "chapters_planned": len(ledger.chapter_plans),
         "indexed_documents": indexed,
     }

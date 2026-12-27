@@ -71,7 +71,7 @@ def get_index_db_path(project_dir: Path) -> Path:
     return project_dir / "state" / "search_index.sqlite3"
 
 
-def rebuild_index(project_dir: Path, ledger: ProjectLedger) -> int:
+def rebuild_index(project_dir: Path, ledger: ProjectLedger, changed_ch: int | None = None) -> int:
     """Rebuild the local SQLite FTS5 projection from settled manuscripts and ledger records."""
     db_path = get_index_db_path(project_dir)
     db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -79,10 +79,16 @@ def rebuild_index(project_dir: Path, ledger: ProjectLedger) -> int:
     con = sqlite3.connect(str(db_path))
     try:
         with con:
-            con.execute("DROP TABLE IF EXISTS memory_fts")
+            con.execute("BEGIN IMMEDIATE")
+            con.execute("CREATE TABLE IF NOT EXISTS projected (chapter INTEGER PRIMARY KEY)")
+            indexed = {r[0] for r in con.execute("SELECT chapter FROM projected")}
+            incremental = changed_ch is not None and indexed - {changed_ch} == set(ledger.settled_chapters) - {changed_ch}
+            if not incremental:
+                con.execute("DROP TABLE IF EXISTS memory_fts")
+                con.execute("DELETE FROM projected")
             con.execute(
                 """
-                CREATE VIRTUAL TABLE memory_fts USING fts5(
+                CREATE VIRTUAL TABLE IF NOT EXISTS memory_fts USING fts5(
                     doc_type UNINDEXED,
                     ref_id UNINDEXED,
                     chapter UNINDEXED,
@@ -94,6 +100,8 @@ def rebuild_index(project_dir: Path, ledger: ProjectLedger) -> int:
                 """
             )
 
+            if incremental:
+                con.execute("DELETE FROM memory_fts WHERE doc_type != 'chapter_para' OR chapter = ?", (changed_ch,))
             rows: list[tuple[str, str, int, str, str, str]] = []
 
             # 1. Canon rules
@@ -109,6 +117,10 @@ def rebuild_index(project_dir: Path, ledger: ProjectLedger) -> int:
                     ("foreshadowing", f.id, f.plant_ch, segment_for_fts(f.question), raw, segment_for_fts(raw))
                 )
 
+            for fid, plan in ledger.planned_threads.items():
+                question = plan["question"]
+                rows.append(("planned_thread", fid, plan["plant_ch"], "", question, segment_for_fts(question)))
+
             # 3. Evidence claims
             for ev in ledger.evidence.values():
                 raw = f"[{ev.level}] 来源:{ev.source} — {ev.claim}"
@@ -117,9 +129,13 @@ def rebuild_index(project_dir: Path, ledger: ProjectLedger) -> int:
             # 4. Settled chapter paragraphs
             settled_dir = project_dir / "chapters" / "settled"
             if settled_dir.exists():
-                for ch_file in sorted(settled_dir.glob("ch_*.md")):
+                files = [settled_dir / f"ch_{changed_ch:03d}.md"] if incremental else sorted(settled_dir.glob("ch_*.md"))
+                for ch_file in files:
                     m = re.search(r"ch_(\d+)", ch_file.stem)
                     ch_num = int(m.group(1)) if m else 0
+                    if ch_num not in ledger.settled_chapters:
+                        continue
+                    con.execute("INSERT OR REPLACE INTO projected VALUES (?)",(ch_num,))
                     text = ch_file.read_text(encoding="utf-8")
                     for idx, para in enumerate(split_body_paragraphs(text, exclude_title_line=True), start=1):
                         ref = f"CH{ch_num:03d}-P{idx:03d}"
@@ -138,7 +154,8 @@ def rebuild_index(project_dir: Path, ledger: ProjectLedger) -> int:
                 "INSERT INTO memory_fts (doc_type, ref_id, chapter, title, raw_text, seg_tokens) VALUES (?, ?, ?, ?, ?, ?)",
                 rows,
             )
-            return len(rows)
+            con.execute(f"PRAGMA user_version = {int(ledger.revision)}")
+            return con.execute("SELECT count(*) FROM memory_fts").fetchone()[0]
     finally:
         con.close()
 
@@ -151,8 +168,12 @@ def search_project(
 ) -> list[SearchHit]:
     """Query the local SQLite FTS5 index using BM25 ranking."""
     db_path = get_index_db_path(project_dir)
-    if not db_path.exists():
+    from .ledger import load_ledger
+    if not (project_dir / "state/ledger.json").exists():
         return []
+    ledger = load_ledger(project_dir)
+    if not db_path.exists():
+        rebuild_index(project_dir, ledger)
 
     fts_expr = segment_query_for_fts(query)
     if fts_expr == '""':
@@ -160,6 +181,8 @@ def search_project(
 
     con = sqlite3.connect(str(db_path))
     try:
+        if con.execute("PRAGMA user_version").fetchone()[0] != ledger.revision:
+            rebuild_index(project_dir, ledger)
         sql = """
             SELECT doc_type, ref_id, chapter, raw_text, bm25(memory_fts) AS rank_score
             FROM memory_fts

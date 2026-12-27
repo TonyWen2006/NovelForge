@@ -9,7 +9,8 @@ from typing import Any
 
 from ..schemas.canon import AutonomyLevel, PlanningMode
 from ..schemas.state import BranchOption, ForeshadowingStatus
-from .ledger import load_ledger
+from .ledger import load_ledger, cascade_outline_change
+from .storage import put
 
 
 @dataclass
@@ -244,7 +245,11 @@ def save_branch_proposals(project_dir: Path, proposal_data: dict[str, Any]) -> P
     }
     dest = project_dir / "outlines" / "branch_proposals" / f"{decision_id}.json"
     dest.parent.mkdir(parents=True, exist_ok=True)
-    dest.write_text(json.dumps(normalized, ensure_ascii=False, indent=2), encoding="utf-8")
+    if normalized["selected_option_id"] is not None and normalized["selected_option_id"] not in opt_ids:
+        raise ValueError("Unknown selected option")
+    if dest.exists():
+        raise FileExistsError("Use select-option or a new decision ID")
+    put(dest, normalized)
     return dest
 
 
@@ -266,9 +271,17 @@ def select_branch_option(
     if option_id == "CUSTOM" and not author_override_note.strip():
         raise ValueError("Selecting CUSTOM requires a non-empty author_override_note")
 
+    if (option_id, author_override_note.strip()) != (data.get("selected_option_id"), data.get("author_override_note", "")):
+        target = int(data["target_chapter"])
+        ledger = load_ledger(project_dir)
+        if target in ledger.settled_chapters:
+            raise PermissionError("Cannot change settled branch")
+        if target in ledger.chapter_plans:
+            cascade_outline_change(project_dir, target, reason="剧情选项已更新，请重排后续分镜")
+        data["revision"] = data.get("revision", 0) + 1
     data["selected_option_id"] = option_id
     data["author_override_note"] = author_override_note.strip()
-    path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    put(path, data)
     return {
         "decision_id": decision_id,
         "target_chapter": data["target_chapter"],

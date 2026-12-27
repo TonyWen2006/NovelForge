@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import json
-import shutil
+import base64
+import sqlite3
+import re
+from .storage import atomic, put, guard, recover
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -31,6 +34,9 @@ def load_ledger(project_dir: Path) -> ProjectLedger:
     path = get_ledger_path(project_dir)
     if not path.exists():
         raise FileNotFoundError(f"Ledger not found at {path}. Run `nf init` first.")
+    if (path.parent / "pending.json").exists():
+        with guard(project_dir):
+            pass
     data = json.loads(path.read_text(encoding="utf-8"))
     return ProjectLedger.from_dict(data)
 
@@ -38,7 +44,19 @@ def load_ledger(project_dir: Path) -> ProjectLedger:
 def save_ledger(project_dir: Path, ledger: ProjectLedger) -> None:
     path = get_ledger_path(project_dir)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(ledger.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8")
+    with guard(project_dir):
+        _commit(path, ledger)
+
+
+def _commit(path, ledger):
+    if path.exists():
+        revision = json.loads(path.read_text(encoding="utf8")).get("revision", 0)
+        if revision != ledger.revision:
+            raise RuntimeError("Ledger changed, reload before saving")
+    data = ledger.to_dict()
+    data["revision"] += 1
+    put(path, data)
+    ledger.revision += 1
 
 
 def load_style_profile(project_dir: Path, profile_id: str) -> StyleProfile:
@@ -62,6 +80,8 @@ def init_project(
     era_preset: str = "premodern",
 ) -> ProjectLedger:
     """Initialize a clean NovelForge v2 novel project workspace."""
+    if get_ledger_path(project_dir).exists() or any((project_dir / "chapters/settled").glob("*.md")):
+        raise FileExistsError("Existing book: choose a new directory")
     subdirs = [
         "world/stages/early",
         "world/stages/mid",
@@ -86,8 +106,8 @@ def init_project(
         name="默认去AI味网文偏好",
         rules_markdown=(
             "1. 贴身第三人称限制视角，严禁全知视角跳戏。\n"
-            "2. 情绪必须动作化与生理反应化，禁止直接写抽象情绪总结。\n"
-            "3. 关键反转与压迫感处善用短句单行留白，日常对话穿插微动作。"
+            "2. 允许直叙和沉默，动作要改变局面，避免反复描写生理反应。\n"
+            "3. 关键反转与压迫感处善用短句单行留白，日常对白保留人物自己的利害与语气。"
         ),
         banned_phrases=list(DEFAULT_AI_CLICHES),
         era_blacklist=era_words,
@@ -112,6 +132,8 @@ def settle_chapter(
     delta: dict[str, Any] | None = None,
     referenced_rule_ids: list[str] | None = None,
     force: bool = False,
+    expected_revision: int | None = None,
+    approved_bytes: bytes | None = None,
 ) -> dict[str, Any]:
     """Settle an approved chapter manuscript as immutable canon and apply typed state deltas."""
     ledger = load_ledger(project_dir)
@@ -122,15 +144,27 @@ def settle_chapter(
 
     settled_dest = project_dir / "chapters" / "settled" / f"ch_{ch:03d}.md"
     settled_dest.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(manuscript_path, settled_dest)
+    if expected_revision is not None and ledger.revision != expected_revision:
+        raise RuntimeError("Approval expired")
+    if ch < 1 or (ch in ledger.chapter_plans and ledger.chapter_plans[ch].status == "stale"):
+        raise ValueError("Invalid or stale chapter")
+    manuscript = manuscript_path.read_bytes()
+    if approved_bytes is not None and approved_bytes != manuscript:
+        raise RuntimeError("Review no longer matches manuscript")
+    if not manuscript.decode("utf8").strip():
+        raise ValueError("Empty manuscript")
 
     if ch not in ledger.settled_chapters:
+        if ch != max(ledger.settled_chapters, default=0) + 1:
+            raise ValueError("Settle chapters in order")
         ledger.settled_chapters.append(ch)
         ledger.settled_chapters.sort()
 
     # Lock referenced worldview rules (`canon_locked = True`)
     locked_rules: list[str] = []
     for rid in referenced_rule_ids or []:
+        if rid not in ledger.canon_rules:
+            raise ValueError("Unknown rule reference")
         if rid in ledger.canon_rules:
             rule = ledger.canon_rules[rid]
             rule.canon_locked = True
@@ -140,14 +174,31 @@ def settle_chapter(
             locked_rules.append(rid)
 
     # Apply typed state deltas
-    payload = delta or {}
+    payload = {} if delta is None else delta
+    allowed = {"characters", "items", "evidence", "timeline", "foreshadowing_updates"}
+    if not isinstance(payload, dict) or payload.keys() - allowed:
+        raise ValueError("Invalid delta")
+    for key, rows in payload.items():
+        if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+            raise ValueError(f"Invalid delta field {key}")
+        id_key = {"characters":"char_id", "items":"item_id", "timeline":"event_id"}.get(key, "id")
+        seen = set()
+        for row in rows:
+            ident = row.get(id_key)
+            if not isinstance(ident, str) or not ident.strip() or ident in seen:
+                raise ValueError(f"Invalid or repeated {id_key}")
+            seen.add(ident)
+            if row.get("chapter", ch) != ch or row.get("last_updated_ch", ch) != ch:
+                raise ValueError("Chapter mismatch")
     for c_data in payload.get("characters", []):
-        c_data.setdefault("last_updated_ch", ch)
+        previous = ledger.characters.get(c_data["char_id"])
+        c_data = {**(previous.to_dict() if previous else {}), **c_data, "last_updated_ch": ch}
         c_obj = CharacterState.from_dict(c_data)
         ledger.characters[c_obj.char_id] = c_obj
 
     for i_data in payload.get("items", []):
-        i_data.setdefault("last_updated_ch", ch)
+        previous = ledger.items.get(i_data["item_id"])
+        i_data = {**(previous.to_dict() if previous else {}), **i_data, "last_updated_ch": ch}
         i_obj = ItemState.from_dict(i_data)
         errs = i_obj.validate()
         if errs:
@@ -155,20 +206,38 @@ def settle_chapter(
         ledger.items[i_obj.item_id] = i_obj
 
     for e_data in payload.get("evidence", []):
-        e_data.setdefault("chapter", ch)
+        if e_data["id"] in ledger.evidence:
+            raise ValueError("Duplicate evidence ID")
+        e_data = dict(e_data, chapter=ch)
         e_obj = EvidenceClaim.from_dict(e_data)
         errs = e_obj.validate()
         if errs:
             raise ValueError("; ".join(errs))
         ledger.evidence[e_obj.id] = e_obj
 
+    for change in payload.get("characters", []):
+        ids = change.get("known_evidence_ids", [])
+        if not isinstance(ids, list) or any(not isinstance(i, str) or i not in ledger.evidence for i in ids):
+            raise ValueError("Unknown evidence in character knowledge")
+
     for t_data in payload.get("timeline", []):
-        t_data.setdefault("chapter", ch)
+        if any(t.event_id == t_data["event_id"] for t in ledger.timeline):
+            raise ValueError("Duplicate timeline ID")
+        t_data = dict(t_data, chapter=ch)
         ledger.timeline.append(TimelineEvent.from_dict(t_data))
 
     for f_event in payload.get("foreshadowing_updates", []):
         fid = str(f_event["id"])
         act = str(f_event["action"])
+        if act not in {"plant","advance","partial_payoff","payoff","resolved"} or not fid.strip():
+            raise ValueError("Invalid thread action or ID")
+        old = ledger.foreshadowings.get(fid)
+        if old and (act == "plant" or old.status not in {"planted","advancing","partial_payoff"}
+                    or ch < max([old.plant_ch, old.partial_payoff_ch or 0] + [a["ch"] for a in old.advances])):
+            raise ValueError("Duplicate or inactive thread")
+        links = f_event.get("evidence_refs", [])
+        if not isinstance(links, list) or any(not isinstance(i, str) or i not in ledger.evidence for i in links):
+            raise ValueError("Unknown evidence in thread")
         if act == "plant":
             entry = ForeshadowingEntry(
                 id=fid,
@@ -196,6 +265,8 @@ def settle_chapter(
             entry = ledger.foreshadowings[fid]
             entry.resolved_ch = ch
             entry.status = ForeshadowingStatus.RESOLVED.value
+        thread = ledger.foreshadowings[fid]
+        thread.evidence_refs = list(dict.fromkeys(thread.evidence_refs + links))
 
     if ch in ledger.chapter_plans:
         plan = ledger.chapter_plans[ch]
@@ -206,13 +277,32 @@ def settle_chapter(
         if hook_type:
             ledger.recent_hook_types.append({"ch": ch, "hook_type": hook_type})
 
-    save_ledger(project_dir, ledger)
-    indexed_docs = rebuild_index(project_dir, ledger)
+    with guard(project_dir):
+        path = get_ledger_path(project_dir)
+        if json.loads(path.read_text(encoding="utf8")).get("revision", 0) != ledger.revision:
+            raise RuntimeError("Concurrent book change")
+        old_bytes = settled_dest.read_bytes() if settled_dest.exists() else None
+        log = path.parent / "pending.json"
+        put(log, {"revision": ledger.revision + 1, "chapter": ch,
+                  "old": base64.b64encode(old_bytes).decode() if old_bytes is not None else None})
+        try:
+            atomic(settled_dest, manuscript)
+            _commit(path, ledger)
+        finally:
+            recover(project_dir)
+        # The index is derived. A failed projection cannot undo an approved chapter.
+        index_warning = None
+        try:
+            indexed_docs = rebuild_index(project_dir, ledger, changed_ch=ch)
+        except (OSError, sqlite3.Error) as exc:
+            indexed_docs = None
+            index_warning = f"定稿已保存，检索索引将在下次查询时重建。{exc}"
     return {
         "settled_chapter": ch,
         "manuscript": str(settled_dest),
         "locked_rules": locked_rules,
         "indexed_documents": indexed_docs,
+        "index_warning": index_warning,
     }
 
 
@@ -265,7 +355,7 @@ def cascade_outline_change(
         if not ref:
             continue
         matches_outline = bool(affected_outline_ref and affected_outline_ref in ref)
-        matches_staled_ch = any(tag in ref.upper() for tag in staled_ch_tags)
+        matches_staled_ch = any(int(n) in staled_chapters for n in re.findall(r"CH(\d+)", ref.upper()))
         if matches_outline or matches_staled_ch:
             f_entry.status = ForeshadowingStatus.ORPHANED.value
             f_entry.orphan_reason = f"{reason} (原计划回收锚点: {ref})"
@@ -314,11 +404,13 @@ def resolve_orphaned_foreshadowing(
     return entry
 
 
-def upsert_chapter_plan(project_dir: Path, plan: ChapterPlan) -> None:
+def upsert_chapter_plan(project_dir: Path, plan: ChapterPlan, expected_revision: int | None = None) -> None:
     errs = plan.validate()
     if errs:
         raise ValueError("Invalid ChapterPlan: " + "; ".join(errs))
     ledger = load_ledger(project_dir)
+    if expected_revision is not None and ledger.revision != expected_revision:
+        raise RuntimeError("计划已改变，请刷新")
     if plan.ch in ledger.settled_chapters:
         raise PermissionError(f"Chapter {plan.ch} is already settled and cannot have its plan overwritten.")
     ledger.chapter_plans[plan.ch] = plan

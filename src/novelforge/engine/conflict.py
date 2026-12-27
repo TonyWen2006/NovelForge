@@ -34,7 +34,14 @@ def update_rule_with_soft_conflict_check(
 
     created_tickets: list[ConflictTicket] = []
 
-    if old_rule is not None and old_rule.summary.strip() != new_rule.summary.strip():
+    if old_rule:
+        for key, ids in old_rule.referenced_by.items():
+            new_rule.referenced_by[key] = sorted(set(ids + new_rule.referenced_by.get(key, [])))
+        new_rule.canon_locked |= old_rule.canon_locked
+        new_rule.version = max(old_rule.version, new_rule.version)
+    if old_rule and (old_rule.summary.strip(), old_rule.stage, old_rule.depends_on) != (
+        new_rule.summary.strip(), new_rule.stage, new_rule.depends_on
+    ):
         # Preserve accumulated reverse references while bumping version
         merged_refs = {
             k: sorted(set(old_rule.referenced_by.get(k, [])) | set(new_rule.referenced_by.get(k, [])))

@@ -1,0 +1,77 @@
+{
+  "revision": 10,
+  "pov": "沈砚",
+  "cast": [
+    "沈砚"
+  ],
+  "evidence": [
+    "EV-03",
+    "EV-04",
+    "EV-05",
+    "EV-07",
+    "EV-08",
+    "EV-01",
+    "EV-02",
+    "EV-06"
+  ],
+  "rules": [
+    "RULE-PAWN-01"
+  ],
+  "decisions": [
+    "DEC-CH004 / A v0 · 旧货巷住户并非林伯庸本人，而是代收信件的修表旧徒，同时屋内发现半枚右缺口印章。"
+  ],
+  "excluded_count": 0,
+  "editor_only": [],
+  "beats": [
+    {
+      "beat_id": "CH4-B1",
+      "order": 1,
+      "word_budget": 550,
+      "transition_type": "hard_cut",
+      "location": "南湾街旧货巷口",
+      "summary": "直接从旧货巷潮湿铁棚下的门牌核对切入（不写走路过程），交代后排半地下杂物间环境与门锁新刮痕。",
+      "scene_type": "general",
+      "foreshadowing_refs": [],
+      "pattern_function_id": "",
+      "status": "active"
+    },
+    {
+      "beat_id": "CH4-B2",
+      "order": 2,
+      "word_budget": 850,
+      "transition_type": "continuous_bridge",
+      "location": "后排三号门前",
+      "summary": "代收信的修表旧徒催沈砚签收，沈砚要先验物。让对方对当票的反应引出疑问，不能凭水迹认人。",
+      "scene_type": "dialogue",
+      "foreshadowing_refs": [
+        "F-01"
+      ],
+      "pattern_function_id": "",
+      "status": "active"
+    },
+    {
+      "beat_id": "CH4-B3",
+      "order": 3,
+      "word_budget": 1250,
+      "transition_type": "hook_match_cut",
+      "location": "旧货巷杂物间窗边",
+      "summary": "旧徒取出半枚右缺口印章。沈砚拿临摹图比对，不确定来源。最后让对方说出取匣期限。",
+      "scene_type": "thriller",
+      "foreshadowing_refs": [
+        "F-01"
+      ],
+      "pattern_function_id": "",
+      "status": "active"
+    }
+  ],
+  "thread_evidence": {
+    "F-01": [
+      "EV-01",
+      "EV-02"
+    ]
+  },
+  "scene_signature": {
+    "method": "拒签试探",
+    "result": "得到取件期限"
+  }
+}

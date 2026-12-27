@@ -16,7 +16,7 @@ CJK_RE = re.compile(r"[\u3400-\u9fff]")
 ENGLISH_LEAK_RE = re.compile(r"\b[A-Za-z]{3,}(?:\s+[A-Za-z]{2,})*\b")
 SENTENCE_SPLIT_RE = re.compile(r"[。！？!?…]+")
 DIALOGUE_RE = re.compile(r"[“「『]([^”」』]*)[”」』]")
-TITLE_LINE_RE = re.compile(r"^\s*(?:#+\s*)?(?:第[零一二三四五六七八九十百千万0-9]+章\b|Chapter\s+\d+)", re.IGNORECASE)
+TITLE_LINE_RE = re.compile(r"^\s*(?:#+\s*)?(?:第[零一二三四五六七八九十百千万0-9]+章|Chapter\s+\d+)", re.IGNORECASE)
 
 DEFAULT_AI_CLICHES: tuple[str, ...] = (
     "不可名状",

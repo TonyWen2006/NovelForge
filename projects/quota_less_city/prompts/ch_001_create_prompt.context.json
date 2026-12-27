@@ -1,0 +1,54 @@
+{
+  "revision": 2,
+  "pov": "季潮",
+  "cast": [
+    "季潮"
+  ],
+  "evidence": [],
+  "rules": [],
+  "decisions": [],
+  "excluded_count": 0,
+  "editor_only": [],
+  "beats": [
+    {
+      "beat_id": "CH01-B1",
+      "order": 1,
+      "word_budget": 600,
+      "transition_type": "hard_cut",
+      "location": "本章主场景",
+      "summary": "季潮抵达居民轮流排队的水房，面对停水后的投诉与日常工单。",
+      "scene_type": "general",
+      "foreshadowing_refs": [],
+      "pattern_function_id": "P-01.establish_discrepancy",
+      "status": "active"
+    },
+    {
+      "beat_id": "CH01-B2",
+      "order": 2,
+      "word_budget": 800,
+      "transition_type": "hook_match_cut",
+      "location": "本章主场景",
+      "summary": "核对公开缴费回执与供水额度通知，两者在规则上的矛盾无法以欠费解释。",
+      "scene_type": "general",
+      "foreshadowing_refs": [],
+      "pattern_function_id": "P-02.establish_value",
+      "status": "active"
+    },
+    {
+      "beat_id": "CH01-B3",
+      "order": 3,
+      "word_budget": 1250,
+      "transition_type": "continuous_bridge",
+      "location": "本章主场景",
+      "summary": "按常规权限安排临时公开供水点并登记需要，暂缓局部生活压力。",
+      "scene_type": "general",
+      "foreshadowing_refs": [
+        "NF-WATER-F01"
+      ],
+      "pattern_function_id": "P-02.establish_value",
+      "status": "active"
+    }
+  ],
+  "thread_evidence": {},
+  "scene_signature": {}
+}

@@ -202,6 +202,14 @@
             <button class="ghost" onclick="copyText('promptOutput')">一键复制 Prompt</button>
           </h3>
           <p class="muted" id="promptMeta">点击左侧任意 planned 章节的「生成网页端 Prompt」即可动态裁剪状态账本、伏笔与同场景文风范例。</p>
+          <details><summary>查看本章依据与编辑提醒</summary><pre id="contextPreview"></pre></details>
+          <div id="planEditor" hidden>
+            <h4>更新章节计划</h4>
+            <p id="decisionSummary" class="muted"></p>
+            <textarea id="planData" style="min-height:340px" aria-label="章节计划 JSON"></textarea>
+            <button onclick="savePlan()">保存并重新校验</button>
+            <button class="ghost" onclick="document.getElementById('planEditor').hidden=true">取消</button>
+          </div>
           <pre id="promptOutput">（尚未生成章节 Prompt）</pre>
         </div>
       </div>
@@ -269,7 +277,7 @@
             <label class="muted">字数上限</label><input id="maxCjk" type="number" value="2800" style="width:90px" />
             <input id="editorNote" placeholder="可选：补充1条总编逻辑审稿意见" style="flex:1" />
           </div>
-          <textarea id="draftInput" class="code" placeholder="在此粘贴 Gemini 网页端生成的章节正文..."></textarea>
+          <label>章号（指定后按章计划体检） <input type="number" min="1" id="lintChapter"></label><textarea id="draftInput" class="code" placeholder="在此粘贴 Gemini 网页端生成的章节正文..."></textarea>
           <h4 style="margin:14px 0 6px">唯一锚点 JSON 补丁预览与校验（NF-PATCH-01）</h4>
           <textarea id="patchJsonInput" class="code" style="min-height:110px" placeholder='[{"op_id":"P-01","anchor":"唯一原文片段","replacement":"替换后文本"}]'></textarea>
           <div class="toolbar" style="margin-top:8px">
@@ -282,7 +290,7 @@
             <button class="ghost" onclick="copyText('patchPromptOutput')">复制手术刀修稿 Prompt</button>
           </h3>
           <div id="lintSummary" class="muted" style="margin-bottom:10px">等待运行体检...</div>
-          <pre id="patchPromptOutput">（运行体检后自动生成可直接发回 Gemini 的《手术刀局部精修 Prompt》）</pre>
+          <pre id="diagnostics" hidden></pre><pre id="patchPromptOutput">（运行体检后自动生成可直接发回 Gemini 的《手术刀局部精修 Prompt》）</pre>
           <h4>Unified Diff 预览</h4>
           <pre id="diffOutput">（尚未执行补丁预览）</pre>
         </div>
@@ -347,6 +355,11 @@
     }
 
     async function loadProject(projectId) {
+      document.getElementById("planEditor").hidden = true;
+      document.getElementById("promptOutput").textContent = "";
+      document.getElementById("contextPreview").textContent = "";
+      document.getElementById("promptMeta").textContent = "请选择下一未定稿章";
+      document.getElementById("lintChapter").value = "";
       currentProjectId = projectId;
       const res = await fetch(`/api/projects/${projectId}`);
       currentSnapshot = await res.json();
@@ -371,7 +384,7 @@
         ).join("");
         const actionBtn = isSettled
           ? `<button class="ghost" onclick="loadSettledIntoLinter(${p.ch})">载入定稿到体检台</button>`
-          : `<button onclick="preparePrompt(${p.ch})">生成网页端 Prompt</button>`;
+          : `<button class="ghost" onclick="editPlan(${p.ch})">编辑分镜</button><button onclick="preparePrompt(${p.ch})">生成网页端 Prompt</button>`;
         return `<div class="card" style="margin-bottom:12px">
           <h3><span>第 ${p.ch} 章《${p.title}》 <span class="badge ${badgeCls}">${isSettled ? 'settled (只读)' : p.status}</span></span>${actionBtn}</h3>
           <div class="muted" style="margin-bottom:8px">目标：${p.goal} | 情绪(${p.emotion.start}→${p.emotion.peak}→${p.emotion.end}) | 钩子：<code>${p.hook.type}</code></div>
@@ -447,6 +460,34 @@
       }).join("") || `<div class="card muted">当前项目暂无待拍板分支卡片（可通过 CLI <code>nf propose-options</code> 生成）</div>`;
     }
 
+    let editingChapter = null;
+    function editPlan(ch) {
+      editingChapter = ch;
+      const plan = currentSnapshot.ledger.chapter_plans[ch];
+      const choices = currentSnapshot.branch_proposals.filter(d => d.target_chapter === ch)
+        .map(d => (d.options.find(o => o.option_id === d.selected_option_id)?.core_conflict || "分支未选") + " " + d.author_override_note);
+      document.getElementById("decisionSummary").textContent = choices.join(" / ") || "请核对目标、分镜、知情人和结尾";
+      document.getElementById("planData").value = JSON.stringify(plan, null, 2);
+      document.getElementById("planEditor").hidden = false;
+      document.getElementById("planData").focus();
+    }
+    async function savePlan() {
+      try {
+        const plan = JSON.parse(document.getElementById("planData").value);
+        if (plan.ch !== editingChapter) throw Error("不能修改章号");
+        const old = currentSnapshot.ledger.chapter_plans[plan.ch];
+        if (old.status === "stale" && old.goal === plan.goal && JSON.stringify(old.beats) === JSON.stringify(plan.beats))
+          throw Error("请按新走向更新目标或分镜");
+        const res = await fetch("/api/projects/"+currentProjectId+"/replan", {
+          method:"POST",headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({plan,revision:currentSnapshot.ledger.revision})
+        });
+        const data = await res.json();
+        if (!data.ok) throw Error(data.error);
+        await loadProject(currentProjectId);
+        notify("计划已更新，请重新生成创作包");
+      } catch(e) { notify(e.message); }
+    }
     async function preparePrompt(ch) {
       const res = await fetch(`/api/projects/${currentProjectId}/prepare`, {
         method: "POST",
@@ -457,11 +498,21 @@
       if (!data.ok) { notify("无法生成：" + data.error); return; }
       document.getElementById("promptMeta").textContent = `已导出：${data.prompt_file}`;
       document.getElementById("promptOutput").textContent = data.prompt_markdown;
+      const c = data.context;
+      document.getElementById("contextPreview").textContent = [
+        "账本版本 "+c.revision+" · 视角 "+c.pov, "角色 "+c.cast.join("、"),
+        "证据 "+c.evidence.join("、")+" · 已过滤 "+c.excluded_count+" 条",
+        ...Object.entries(c.thread_evidence).map(([id, refs]) => id+" 关联证据 "+(refs.join("、") || "无可用证据")),
+        "规则 "+c.rules.join("、"), ...c.decisions, ...c.editor_only,
+        ...c.beats.map(b => "分镜 "+b.order+" · "+b.word_budget+" 字 · "+b.transition_type+" "+b.pattern_function_id)
+      ].join("\n");
+      document.getElementById("lintChapter").value = ch;
       notify(`第 ${ch} 章创作数据包已组装就绪！`);
     }
 
     function loadSettledIntoLinter(ch) {
       const key = "ch_" + String(ch).padStart(3, "0");
+      document.getElementById("lintChapter").value = ch;
       const txt = (currentSnapshot.settled_manuscripts || {})[key] || "";
       document.getElementById("draftInput").value = txt;
       document.querySelectorAll("nav.tabs button")[4].click();
@@ -531,7 +582,7 @@
       if (data.ok) {
         notify(`已锁定 ${decision_id} -> 选项 ${option_id}`);
         await loadProject(currentProjectId);
-      }
+      } else { notify(data.error || "选项更新失败"); }
     }
 
     async function triggerOutlineCascade() {
@@ -567,11 +618,14 @@
       const res = await fetch(`/api/projects/${currentProjectId}/lint`, {
         method: "POST",
         headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({text, min_cjk, max_cjk, notes: note ? [note] : []})
+        body: JSON.stringify({text, ch:Number(document.getElementById("lintChapter").value), min_cjk, max_cjk, notes: note ? [note] : []})
       });
       const data = await res.json();
       if (!data.ok) return;
       const R = data.report;
+      const diag = document.getElementById("diagnostics");
+      diag.textContent = [...R.hard_errors,...R.warnings].map(x=>x.code+" · "+x.message).join("\n");
+      diag.hidden = !diag.textContent;
       const fp = R.fingerprint;
       document.getElementById("lintSummary").innerHTML =
         `<span class="badge ${R.passed ? 'ok':'err'}">${R.passed ? 'PASS (0硬伤)' : 'PATCH ('+R.hard_error_count+'处硬伤)'}</span> ` +

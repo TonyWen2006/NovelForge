@@ -183,7 +183,12 @@ class TestNovelForgePhase1(unittest.TestCase):
 
             prompt_file = assemble_chapter_prompt(proj, 1)
             self.assertTrue(prompt_file.exists())
-            self.assertIn("hard_cut", prompt_file.read_text(encoding="utf-8"))
+            writer = prompt_file.read_text(encoding="utf-8")
+            editor = json.loads(prompt_file.with_suffix(".context.json").read_text(encoding="utf8"))
+            self.assertNotIn("hard_cut", writer)
+            self.assertIn("hard_cut", [beat["transition_type"] for beat in editor["beats"]])
+            for beat in plan1.beats:
+                self.assertIn(beat.summary, writer)
 
             ch1_settled_src = ROOT_DIR / "phase0_results" / "round1" / "沈砚当铺_第1章_定稿.md"
             delta1 = {

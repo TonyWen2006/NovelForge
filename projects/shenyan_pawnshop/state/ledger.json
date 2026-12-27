@@ -1,6 +1,9 @@
 {
   "project_name": "沈砚当铺",
   "genre": "近现代架空港口诡异悬疑",
+  "revision": 10,
+  "planned_threads": {},
+  "outline_source": {},
   "current_stage": "early",
   "default_autonomy": 2,
   "active_style_profile": "default",
@@ -78,7 +81,16 @@
         "白桦街当票",
         "木牌暗记临摹小本子"
       ],
-      "known_evidence_ids": [],
+      "known_evidence_ids": [
+        "EV-01",
+        "EV-02",
+        "EV-03",
+        "EV-04",
+        "EV-05",
+        "EV-06",
+        "EV-07",
+        "EV-08"
+      ],
       "relations": {},
       "last_updated_ch": 3
     },
@@ -140,9 +152,30 @@
     },
     "EV-05": {
       "id": "EV-05",
-      "source": "迁居副册记录与老刘口述",
+      "source": "迁居副册",
       "level": "recorded",
-      "claim": "原户主林伯庸暂转南湾街旧货巷后排未办结；旧址木牌背面有左缺口方框记号",
+      "claim": "原户主林伯庸暂转南湾街旧货巷后排未办结，实际入住未确认",
+      "chapter": 3
+    },
+    "EV-06": {
+      "id": "EV-06",
+      "source": "老刘",
+      "level": "reported",
+      "claim": "去年五月底有人签字领取物料，身份待核。",
+      "chapter": 3
+    },
+    "EV-07": {
+      "id": "EV-07",
+      "source": "沈砚现场观察",
+      "level": "witnessed",
+      "claim": "残木牌背面为左缺口方框，门牌号码不完整。",
+      "chapter": 3
+    },
+    "EV-08": {
+      "id": "EV-08",
+      "source": "阿福回忆",
+      "level": "reported",
+      "claim": "旧收货暗记开口朝右，还需查验。",
       "chapter": 3
     }
   },
@@ -170,7 +203,11 @@
       "associated_locations": [],
       "associated_characters": [],
       "orphan_reason": "",
-      "orphan_resolution": ""
+      "orphan_resolution": "",
+      "evidence_refs": [
+        "EV-01",
+        "EV-02"
+      ]
     }
   },
   "chapter_plans": {
@@ -179,7 +216,7 @@
       "title": "恒昌当",
       "goal": "收下诡异黄铜怀表并埋下白桦街19号已拆平悬念",
       "outline_ref": "VOL1-ARC1",
-      "autonomy_level": 2,
+      "autonomy_level": null,
       "mode": "user_guided",
       "target_min_cjk": 2500,
       "target_max_cjk": 2800,
@@ -213,6 +250,11 @@
         "type": "reversal",
         "text": "收下诡异黄铜怀表并埋下白桦街19号已拆平悬念"
       },
+      "pov_id": "CHAR-SHEN",
+      "cast_ids": [],
+      "evidence_refs": [],
+      "rule_refs": [],
+      "scene_signature": {},
       "status": "settled"
     },
     "2": {
@@ -220,7 +262,7 @@
       "title": "甲字四七一九",
       "goal": "查验开锁抽屉确认表盖弹开，走访老周记钟表铺核查暗记与新旧账册",
       "outline_ref": "VOL1-ARC1",
-      "autonomy_level": 2,
+      "autonomy_level": null,
       "mode": "user_guided",
       "target_min_cjk": 2500,
       "target_max_cjk": 2800,
@@ -254,6 +296,11 @@
         "type": "question",
         "text": "查验开锁抽屉确认表盖弹开，走访老周记钟表铺核查暗记与新旧账册"
       },
+      "pov_id": "CHAR-SHEN",
+      "cast_ids": [],
+      "evidence_refs": [],
+      "rule_refs": [],
+      "scene_signature": {},
       "status": "settled"
     },
     "3": {
@@ -261,7 +308,7 @@
       "title": "迁居副册与缺口木牌",
       "goal": "核对火灾清场时间线与迁居副册，发现白桦街旧址木牌暗记并转赴南湾街",
       "outline_ref": "VOL1-ARC1",
-      "autonomy_level": 2,
+      "autonomy_level": null,
       "mode": "user_guided",
       "target_min_cjk": 2500,
       "target_max_cjk": 2800,
@@ -295,14 +342,19 @@
         "type": "new_opportunity",
         "text": "核对火灾清场时间线与迁居副册，发现白桦街旧址木牌暗记并转赴南湾街"
       },
+      "pov_id": "CHAR-SHEN",
+      "cast_ids": [],
+      "evidence_refs": [],
+      "rule_refs": [],
+      "scene_signature": {},
       "status": "settled"
     },
     "4": {
       "ch": 4,
       "title": "旧货巷后排",
-      "goal": "摸排南湾街旧货巷暂住处，用法医勘验细节识破代住人谎言并推进左右缺口暗记线索",
+      "goal": "阿福已分头回铺。沈砚要弄清谁认得当表女人，先问线索来源，别再花钱查册。",
       "outline_ref": "VOL1-ARC1",
-      "autonomy_level": 2,
+      "autonomy_level": null,
       "mode": "user_guided",
       "target_min_cjk": 2550,
       "target_max_cjk": 2750,
@@ -325,7 +377,7 @@
           "word_budget": 850,
           "transition_type": "continuous_bridge",
           "location": "后排三号门前",
-          "summary": "看门老妇或代租客出面搪塞，沈砚凭门框油渍高度与女性风衣滴水痕迹试探出昨晚曾有女人仓皇来过。",
+          "summary": "代收信的修表旧徒催沈砚签收，沈砚要先验物。让对方对当票的反应引出疑问，不能凭水迹认人。",
           "scene_type": "dialogue",
           "foreshadowing_refs": [
             "F-01"
@@ -339,7 +391,7 @@
           "word_budget": 1250,
           "transition_type": "hook_match_cut",
           "location": "旧货巷杂物间窗边",
-          "summary": "确认林伯庸半年前已失联，但在窗台旧木匣边瞥见与恒昌当配对的右缺口印记；随身铁皮茶盒内怀表忽然传来极其轻微的停顿异响，停在抉择悬念收尾。",
+          "summary": "旧徒取出半枚右缺口印章。沈砚拿临摹图比对，不确定来源。最后让对方说出取匣期限。",
           "scene_type": "thriller",
           "foreshadowing_refs": [
             "F-01"
@@ -360,7 +412,23 @@
       },
       "hook": {
         "type": "deadline",
-        "text": "代租客透露今晚十点前有人会来取走林伯庸留下的最后一只木匣"
+        "text": "旧徒声称今晚十点前有人会来取走林伯庸留下的最后一只木匣"
+      },
+      "pov_id": "CHAR-SHEN",
+      "cast_ids": [],
+      "evidence_refs": [
+        "EV-03",
+        "EV-04",
+        "EV-05",
+        "EV-07",
+        "EV-08"
+      ],
+      "rule_refs": [
+        "RULE-PAWN-01"
+      ],
+      "scene_signature": {
+        "method": "拒签试探",
+        "result": "得到取件期限"
       },
       "status": "planned"
     }

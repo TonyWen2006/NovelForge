@@ -11,7 +11,9 @@ from __future__ import annotations
 
 import difflib
 import json
-import shutil
+import hashlib
+from uuid import uuid4
+from .storage import atomic, put
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -207,8 +209,8 @@ def apply_patch_file_transactional(
     target_backup_dir = backup_dir or (manuscript_path.parent / ".nf_backups")
     target_backup_dir.mkdir(parents=True, exist_ok=True)
     ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    backup_file = target_backup_dir / f"{manuscript_path.stem}.{ts}.bak{manuscript_path.suffix}"
-    shutil.copy2(manuscript_path, backup_file)
+    backup_file = target_backup_dir / f"{manuscript_path.stem}.{ts}.{uuid4().hex}.bak{manuscript_path.suffix}"
+    atomic(backup_file, manuscript_path.read_bytes())
 
     manifest_path = target_backup_dir / f"{manuscript_path.name}.history.json"
     history: list[dict[str, Any]] = []
@@ -217,6 +219,7 @@ def apply_patch_file_transactional(
     history.append(
         {
             "timestamp": ts,
+            "after_hash": hashlib.sha256(result.patched_text.encode()).hexdigest(),
             "target": str(manuscript_path.name),
             "backup_file": str(backup_file.name),
             "applied_count": result.applied_count,
@@ -225,9 +228,9 @@ def apply_patch_file_transactional(
             "paragraph_preservation_ratio": result.paragraph_preservation_ratio,
         }
     )
-    manifest_path.write_text(json.dumps(history, ensure_ascii=False, indent=2), encoding="utf-8")
+    put(manifest_path, history)
 
-    manuscript_path.write_text(result.patched_text, encoding="utf-8")
+    atomic(manuscript_path, result.patched_text.encode())
     result.backup_path = str(backup_file)
     return result
 
@@ -248,8 +251,10 @@ def rollback_last_patch(manuscript_path: Path, backup_dir: Path | None = None) -
     if not backup_file.exists():
         raise FileNotFoundError(f"Backup file missing: {backup_file}")
 
-    shutil.copy2(backup_file, manuscript_path)
-    manifest_path.write_text(json.dumps(history, ensure_ascii=False, indent=2), encoding="utf-8")
+    if last_entry.get("after_hash") and hashlib.sha256(manuscript_path.read_bytes()).hexdigest() != last_entry["after_hash"]:
+        raise RuntimeError("Manuscript changed outside the patch history")
+    atomic(manuscript_path, backup_file.read_bytes())
+    put(manifest_path, history)
     return backup_file
 
 

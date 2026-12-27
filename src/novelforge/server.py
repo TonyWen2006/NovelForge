@@ -24,6 +24,9 @@ from .engine.ledger import (
     save_ledger,
 )
 from .engine.linter import lint_chapter
+from .engine.repetition import check_cross_chapter_repetition
+from .schemas.state import ChapterPlan
+from .engine.ledger import upsert_chapter_plan
 from .engine.patcher import PatchOp, apply_patches_in_memory
 from .engine.planner import select_branch_option
 from .schemas.canon import CanonRule
@@ -168,6 +171,20 @@ def make_studio_handler(projects_root: Path) -> type[BaseHTTPRequestHandler]:
                     proj_dir = _resolve_project_dir(projects_root, parts[2])
                     action = parts[3]
 
+                    if action == "replan":
+                        plan = ChapterPlan.from_dict(body["plan"])
+                        current = load_ledger(proj_dir).chapter_plans[plan.ch]
+                        if current.status == "stale" and current.goal == plan.goal and current.beats == plan.beats:
+                            raise ValueError("请更新失效分镜")
+                        if not plan.beats or not plan.goal.strip():
+                            raise ValueError("请补全目标和分镜")
+                        plan.status = "planned"
+                        for beat in plan.beats:
+                            beat.status = "active"
+                        upsert_chapter_plan(proj_dir, plan, expected_revision=int(body["revision"]))
+                        self._send_json(HTTPStatus.OK, {"ok": True})
+                        return
+
                     if action == "prepare":
                         ch = int(body["ch"])
                         out_path = assemble_chapter_prompt(proj_dir, ch)
@@ -176,6 +193,7 @@ def make_studio_handler(projects_root: Path) -> type[BaseHTTPRequestHandler]:
                             {
                                 "ok": True,
                                 "chapter": ch,
+                                "context": json.loads(out_path.with_suffix(".context.json").read_text(encoding="utf8")),
                                 "prompt_file": str(out_path),
                                 "prompt_markdown": out_path.read_text(encoding="utf-8"),
                             },
@@ -215,14 +233,22 @@ def make_studio_handler(projects_root: Path) -> type[BaseHTTPRequestHandler]:
                         min_cjk = int(body.get("min_cjk", 2400))
                         max_cjk = int(body.get("max_cjk", 2850))
                         prev_hook = ledger.recent_hook_types[-1]["hook_type"] if ledger.recent_hook_types else None
+                        ch = int(body.get("ch") or 0)
+                        plan = ledger.chapter_plans.get(ch)
+                        if ch:
+                            prev_hook = next((h["hook_type"] for h in ledger.recent_hook_types if h["ch"] == ch-1),None)
+                        if plan:
+                            min_cjk,max_cjk = plan.target_min_cjk,plan.target_max_cjk
                         rep = lint_chapter(
-                            text,
+                            text=text,
+                            current_hook_type=plan.hook.get("type") if plan else None,
                             min_cjk=min_cjk,
                             max_cjk=max_cjk,
                             banned_phrases=style.banned_phrases,
                             era_blacklist=style.era_blacklist,
                             previous_hook_type=prev_hook,
                         )
+                        rep.warnings.extend(check_cross_chapter_repetition(text,proj_dir,ch or None).issues)
                         notes = [n.strip() for n in body.get("notes", []) if str(n).strip()]
                         patch_prompt = assemble_surgical_patch_prompt(
                             text, rep, editorial_notes=notes, min_cjk=min_cjk, max_cjk=max_cjk

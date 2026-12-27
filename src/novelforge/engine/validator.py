@@ -177,7 +177,7 @@ def validate_b_prime_and_migration(
     for ch in chapters:
         for bid in ch.get("beat_ids", []):
             used_funcs.add(str(bid))
-    func_map_ok = bool(declared_funcs) and used_funcs.issubset(declared_funcs) and declared_funcs == used_funcs
+    func_map_ok = bool(used_funcs) and used_funcs.issubset(declared_funcs)
     results.append(
         CheckItem(
             12,

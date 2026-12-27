@@ -188,10 +188,15 @@ class ForeshadowingEntry:
     planned_payoff_ref: str = ""  # e.g. "VOL1-ARC1-CH15" for outline-change cascade detection
     associated_locations: list[str] = field(default_factory=list)
     associated_characters: list[str] = field(default_factory=list)
+    evidence_refs: list[str] = field(default_factory=list)
     orphan_reason: str = ""
     orphan_resolution: str = ""  # "" | "repurpose" | "abandon"
 
     def record_advance(self, ch: int, new_information: str) -> None:
+        if self.status not in {"planted", "advancing", "partial_payoff"}:
+            raise ValueError("Inactive thread")
+        if self.advances and ch < self.advances[-1]["ch"]:
+            raise ValueError("Out of order advance")
         if ch < self.plant_ch:
             raise ValueError(f"Cannot advance foreshadowing {self.id} at ch {ch} before plant_ch {self.plant_ch}")
         cleaned = new_information.strip()
@@ -255,6 +260,7 @@ class ForeshadowingEntry:
             planned_payoff_ref=str(data.get("planned_payoff_ref", "")),
             associated_locations=list(data.get("associated_locations", [])),
             associated_characters=list(data.get("associated_characters", [])),
+            evidence_refs=list(data.get("evidence_refs", [])),
             orphan_reason=str(data.get("orphan_reason", "")),
             orphan_resolution=str(data.get("orphan_resolution", "")),
         )
@@ -340,7 +346,7 @@ class ChapterPlan:
     title: str
     goal: str
     outline_ref: str = "VOL1-ARC1"
-    autonomy_level: int = AutonomyLevel.COLLABORATIVE.value
+    autonomy_level: int | None = None
     mode: str = PlanningMode.USER_GUIDED.value
     target_min_cjk: int = 2400
     target_max_cjk: int = 2850
@@ -348,10 +354,17 @@ class ChapterPlan:
     detail_budget: dict[str, int] = field(default_factory=lambda: {"core": 60, "interaction": 25, "context": 15})
     emotion: dict[str, int] = field(default_factory=lambda: {"start": 0, "peak": 2, "end": 1})
     hook: dict[str, str] = field(default_factory=lambda: {"type": "question", "text": ""})
+    pov_id: str = ""
+    cast_ids: list[str] = field(default_factory=list)
+    evidence_refs: list[str] = field(default_factory=list)
+    rule_refs: list[str] = field(default_factory=list)
+    scene_signature: dict[str, str] = field(default_factory=dict)
     status: str = "planned"  # planned | drafted | settled | stale
 
     def validate(self) -> list[str]:
         errors: list[str] = []
+        if self.autonomy_level is not None and self.autonomy_level not in range(1, 5):
+            errors.append("Invalid autonomy level")
         if self.ch < 1:
             errors.append("ChapterPlan.ch must be >= 1")
         if self.target_min_cjk <= 0 or self.target_max_cjk < self.target_min_cjk:
@@ -381,7 +394,12 @@ class ChapterPlan:
             title=str(data["title"]),
             goal=str(data["goal"]),
             outline_ref=str(data.get("outline_ref", "VOL1-ARC1")),
-            autonomy_level=int(data.get("autonomy_level", AutonomyLevel.COLLABORATIVE.value)),
+            autonomy_level=int(data["autonomy_level"]) if data.get("autonomy_level") is not None else None,
+            pov_id=str(data.get("pov_id", "")),
+            cast_ids=list(data.get("cast_ids", [])),
+            evidence_refs=list(data.get("evidence_refs", [])),
+            rule_refs=list(data.get("rule_refs", [])),
+            scene_signature=dict(data.get("scene_signature", {})),
             mode=str(data.get("mode", PlanningMode.USER_GUIDED.value)),
             target_min_cjk=int(data.get("target_min_cjk", 2400)),
             target_max_cjk=int(data.get("target_max_cjk", 2850)),
@@ -399,6 +417,9 @@ class ProjectLedger:
 
     project_name: str
     genre: str
+    revision: int = 0
+    planned_threads: dict[str, dict] = field(default_factory=dict)
+    outline_source: dict = field(default_factory=dict)
     current_stage: str = "early"
     default_autonomy: int = AutonomyLevel.COLLABORATIVE.value
     active_style_profile: str = "default"
@@ -417,6 +438,9 @@ class ProjectLedger:
         return {
             "project_name": self.project_name,
             "genre": self.genre,
+            "revision": self.revision,
+            "planned_threads": self.planned_threads,
+            "outline_source": self.outline_source,
             "current_stage": self.current_stage,
             "default_autonomy": self.default_autonomy,
             "active_style_profile": self.active_style_profile,
@@ -437,6 +461,9 @@ class ProjectLedger:
         return cls(
             project_name=str(data["project_name"]),
             genre=str(data.get("genre", "通用")),
+            revision=int(data.get("revision", 0)),
+            planned_threads=dict(data.get("planned_threads", {})),
+            outline_source=dict(data.get("outline_source", {})),
             current_stage=str(data.get("current_stage", "early")),
             default_autonomy=int(data.get("default_autonomy", AutonomyLevel.COLLABORATIVE.value)),
             active_style_profile=str(data.get("active_style_profile", "default")),
