@@ -20,6 +20,7 @@ from .ledger import load_ledger, load_style_profile
 from .linter import LintReport, split_body_paragraphs
 from .repetition import recommend_due_callbacks
 from .portrait import select_notes
+from .continuity import known_before
 
 CHAPTER_SPLIT_RE = re.compile(
     r"(?m)^[ \t]*(?:第[零一二三四五六七八九十百千万0-9]+章[^\n]*)$"
@@ -95,7 +96,7 @@ def assemble_chapter_prompt(project_dir: Path, ch: int) -> Path:
              and (it.visible_to is None or (pov and (it.holder in {pov.name,pov.char_id}
                                                      or pov.char_id in it.visible_to)))]
     item_lines = [f"{it.name} · {it.holder} · {it.location} · {it.open_state} · {it.condition}" for it in items]
-    known = set(pov.known_evidence_ids) if pov else set(ledger.evidence)
+    known = known_before(ledger, pov, ch) if pov else set(ledger.evidence)
     eligible = {e.id:e for e in ledger.evidence.values() if e.chapter < ch and e.id in known}
     if set(plan.evidence_refs) - eligible.keys():
         raise ValueError("绑定证据尚不可见，检查知情人和时间")
@@ -120,6 +121,12 @@ def assemble_chapter_prompt(project_dir: Path, ch: int) -> Path:
                 if len(ids) == budget:
                     break
     ev_lines = [f"{e.id} · 第{e.chapter}章 · {e.level} · {e.source} · {e.claim}" for e in map(eligible.get,ids)]
+    knowledge = []
+    for person in people:
+        if person != pov and person.char_id in cast and ids:
+            prior = known_before(ledger, person, ch)
+            shared = [key for key in ids if key in prior]
+            knowledge.append(f"{person.name} · 已登记知情 " + ("、".join(shared) or "无"))
     stages = ["early","mid","late"]
     rules = [r for r in ledger.canon_rules.values() if stages.index(r.stage)<=stages.index(ledger.current_stage)
              and (not plan.rule_refs or r.id in plan.rule_refs) and r.certainty != "hypothesis"]
@@ -150,6 +157,8 @@ def assemble_chapter_prompt(project_dir: Path, ch: int) -> Path:
     preview["beats"] = [b.to_dict() for b in sorted(plan.beats, key=lambda x: x.order)]
     preview["thread_evidence"] = {fid: [i for i in refs if i in ids] for fid, refs in sources.items()}
     preview["scene_signature"] = plan.scene_signature
+    if plan.order_checks:
+        preview["order_checks"] = plan.order_checks
 
     exemplar = style.exemplars.get(primary_scene_type, "")
     _, style_cues = select_notes(project_dir, ledger, plan)
@@ -161,6 +170,8 @@ def assemble_chapter_prompt(project_dir: Path, ch: int) -> Path:
         ("道具 · 封闭物只写可感知的信息", item_lines),
         ("生效规则", rule_lines),
         ("可用证据 · 区分亲见、记录、口述与猜测", ev_lines),
+        ("在场人物 · 仅列本包证据，未登记的知情需交代来源", knowledge),
+        ("因果顺序 · 允许换词，先有依据再行动", [f"{a.replace('|','或')} → {b.replace('|','或')}" for a,b in plan.order_checks]),
         ("未解问题 · 不提前揭底", f_lines),
         ("场景意图 · 让前一个选择引出后果，可合并场景，勿逐条复述", beat_lines),
         ("收束", [plan.hook.get("text","")]),

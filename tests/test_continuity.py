@@ -120,6 +120,55 @@ class Continuity(unittest.TestCase):
         with self.assertRaises(HTTPError):
             get("/manuscript?ch=4")
 
+    def test_knowledge_as_of_chapter_and_retraction(self):
+        from novelforge.engine.continuity import known_before, knowledge_brief
+        self.commit(4,characters=[dict(char_id="CHAR-AFU",learned_evidence_ids=["EV-07"])])
+        self.commit(5,characters=[dict(char_id="CHAR-AFU",known_evidence_ids=[])])
+        ledger=load_ledger(self.book)
+        afu=ledger.characters["CHAR-AFU"]
+        self.assertEqual([known_before(ledger,afu,n) for n in (4,5,6)],[set(),{"EV-07"},set()])
+        plan=ChapterPlan(5,"验印","追问",pov_id="CHAR-SHEN",cast_ids=["CHAR-AFU"],evidence_refs=["EV-07"])
+        brief="\n".join(knowledge_brief(ledger,plan))
+        self.assertIn("阿福 · EV-07 · 证据见第3章 · 第4章获知",brief)
+        self.assertIn("已知，获知章未记",brief)
+        plan.ch=4
+        self.assertNotIn("第4章获知","\n".join(knowledge_brief(ledger,plan)))
+
+    def test_pawnshop_review_and_repair(self):
+        from novelforge.engine.workflow import handle
+        ledger=load_ledger(self.book)
+        draft="第四章 印章\n阿福说：“差归差，账不能这么算。我不签。”\n他取出半枚印章。\n沈砚才掏出临摹图。"
+        req=dict(ch=4,revision=ledger.revision,text=draft)
+        version=handle(self.book,dict(req,op="save"))["version"]
+        result=handle(self.book,dict(req,op="review",version=version))
+        checks=result["checks"]
+        self.assertTrue(any("第2段先提到" in x and "第3段" in x for x in checks),checks)
+        self.assertTrue(any("对白复用" in x and "第2章" in x for x in checks),checks)
+        repair=handle(self.book,dict(req,op="repair",version=version))["task"]
+        for check in checks:
+            self.assertIn(check,result["task"])
+            self.assertIn(check,repair)
+
+    def test_pawnshop_distinguishes_ticket_stamp_and_drawing(self):
+        from novelforge.engine.portrait import draft_checks
+        ledger=load_ledger(self.book)
+        def check(draft):
+            return draft_checks(self.book,ledger,ledger.chapter_plans[4],draft)
+        prefix="他没看当票上的印章。\n"
+        self.assertEqual(check(prefix+"沈砚遮住两道短杠。\n旧徒亮出硬木印章。"),[])
+        self.assertEqual(check(prefix+"先看临摹图，再看半枚印章。"),[])
+        self.assertIn("第2段先提到「硬木印章」",check(prefix+"旧徒拿出硬木印章。\n他翻到临摹图。")[0])
+
+    def test_dialogue_and_order_limits(self):
+        from novelforge.engine.editorial import scene_checks
+        def check(draft):
+            return scene_checks(draft,["甲某","乙某"],[(1,"甲某说：“你要看的是哪一本账？”")],
+                                {"general":"别往院子后头的井里看。"},[["临摹图","印章"]])
+        self.assertEqual(check("他掏出临摹图，才看见印章。\n“快走。”"),[])
+        self.assertIn("疑似串词",check("临摹图和印章。\n乙某说：“你要看的，是哪一本账。”")[0])
+        self.assertIn("文风范例",check("先看临摹图再看印章。\n“别往院子后头的井里看。”")[0])
+        self.assertIn("未定位",check("他取出印章。")[0])
+
     def test_preloaded_history(self):
         from scripts.long_run import exercise
         result = exercise(self.book.parent / "history",15,12)

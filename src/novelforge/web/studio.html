@@ -240,6 +240,9 @@
             </div>
             <div>
               <label>场景走向 · 每行一个<textarea rows="4" id="outlineScenes"></textarea></label>
+              <label>因果顺序（可选）· 每行一对，同一事件可用 | 分隔多种写法。按首次出现提醒
+                <textarea id="outlineOrder" rows="2" placeholder="临摹图|两道短杠 → 硬木印章|半枚印章"></textarea>
+              </label>
               <div class="toolbar">
                 <select id="outlineHookType" aria-label="章末钩子"><option value="question">疑问</option><option value="decision">抉择</option><option value="deadline">期限</option><option value="consequence">后果</option><option value="reversal">反转</option><option value="new_opportunity">新机会</option></select>
                 <input placeholder="章末留下什么" id="outlineHook" aria-label="章末收束">
@@ -270,6 +273,7 @@
             <h3><span id="workTaskName">网页交接</span>
               <button class="ghost" onclick="copyText('workTask')">复制任务</button></h3>
             <p id="workStatus" role="status" class="muted"></p>
+            <div id="workChecks" hidden style="white-space:pre-wrap;overflow-wrap:anywhere;color:var(--warn);margin:10px 0"></div>
             <pre id="workTask" hidden></pre>
             <div id="reviewControls">
               <details>
@@ -1112,7 +1116,7 @@
     function clearTask(){
       updateDraftStats();
       invalidateWork();
-      W("Task").hidden=W("Diff").hidden=true;
+      W("Checks").hidden=W("Task").hidden=W("Diff").hidden=true;
       W("Task").textContent=W("Reply").value=W("Diff").textContent="";
       W("TaskName").textContent="网页交接";
     }
@@ -1123,7 +1127,7 @@
       W("Task").textContent=text; W("Task").hidden=false;
     }
     function clearOutline(){
-      for(const id of ["Title","Scenes","Goal","Hook"]) field("outline"+id).value="";
+      for(const id of ["Title","Scenes","Order","Goal","Hook"]) field("outline"+id).value="";
     }
     async function refreshWork(){
       const L=currentSnapshot.ledger;
@@ -1194,7 +1198,7 @@
         const data={op,ch,version,revision:currentSnapshot.ledger.revision};
         if(op==="outline"){
           const value=k=>field("outline"+k).value;
-          await request({...data,ch:workAppend,title:value("Title"),goal:value("Goal"),scenes:value("Scenes"),
+          await request({...data,ch:workAppend,title:value("Title"),goal:value("Goal"),scenes:value("Scenes"),order:value("Order"),
             min:Number(value("Min")),max:Number(value("Max")),hook:value("Hook"),hook_type:value("HookType"),pov:value("Pov"),
             threads:Array.from(field("outlineThreads").selectedOptions,o=>o.value)});
           clearOutline();await loadProject(project);notify("计划已保存");return;
@@ -1254,6 +1258,8 @@
           W("Status").textContent="复制给写手，修订后请另存新版本再送审。";
         } else if(op==="review"){
           clearTask();displayTask("审稿任务 · GPT · 版本 "+version,out.task);
+          W("Checks").hidden=!out.checks?.length;
+          W("Checks").textContent=(out.checks||[]).join("\n");
           W("Status").textContent=out.report.cjk_count+" 汉字 · "+(out.report.passed?"体检通过，等待审稿":out.report.hard_errors.map(x=>x.message).join("；"));
         } else if(op==="preview"){
           const p=out.preview;

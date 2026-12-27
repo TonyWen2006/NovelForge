@@ -23,7 +23,7 @@ const assert = require("node:assert/strict");
   assert.ok(el("projectSelect").value.startsWith("book-"),el("toast").textContent);
   for(let i=1;i<=2;i++){
     fill({outlineTitle:"第"+i+"次问价",outlineGoal:"找人",outlineScenes:"敲门\n验锁",
-      outlineMin:6,outlineMax:100,outlineHookType:"question",outlineHook:"谁开的门？"});
+      outlineOrder:"里面开了 -> 敲了",outlineMin:6,outlineMax:100,outlineHookType:"question",outlineHook:"谁开的门？"});
     await run("outline");
     assert.match(el("toast").textContent,/计划已保存/);
   }
@@ -37,6 +37,8 @@ const assert = require("node:assert/strict");
   await run("repair");
   assert.match(el("workTask").textContent,/核对门锁/);
   await run("review");
+  assert.match(el("workChecks").textContent,/顺序待核/);
+  assert.equal(el("workChecks").hidden,false);
   const review = JSON.parse(el("workTask").textContent.match(/\x60{3}json\n(.*?)\n\x60{3}/s)[1]);
   review.approved=true;
   review.unchanged_reason="没有变化";

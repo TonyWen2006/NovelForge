@@ -73,5 +73,11 @@
   "scene_signature": {
     "method": "拒签试探",
     "result": "得到取件期限"
-  }
+  },
+  "order_checks": [
+    [
+      "临摹图|两道短杠",
+      "硬木印章|半枚印章"
+    ]
+  ]
 }

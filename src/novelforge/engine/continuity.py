@@ -9,6 +9,43 @@ def record(ledger, ch, kind, subject, field, before, after):
                                    before=before, after=after))
 
 
+def known_before(ledger, character, chapter):
+    """Undo later additions and removals, keeping legacy knowledge as the baseline."""
+    known = set(character.known_evidence_ids)
+    for change in reversed(ledger.changes):
+        if (change["kind"] == "knowledge" and change["subject"] == character.char_id
+                and change["ch"] >= chapter):
+            if change["before"]:
+                known.add(change["field"])
+            else:
+                known.discard(change["field"])
+    return {key for key in known if key in ledger.evidence and ledger.evidence[key].chapter < chapter}
+
+
+def knowledge_brief(ledger, plan):
+    """Editor-only chronology of the evidence explicitly bound to this chapter."""
+    people = list(dict.fromkeys([plan.pov_id, *plan.cast_ids]))
+    keys = [k for k in dict.fromkeys(plan.evidence_refs)
+            if k in ledger.evidence and ledger.evidence[k].chapter < plan.ch]
+    if not keys:
+        return []
+    lines = []
+    for cid in people:
+        person = ledger.characters.get(cid)
+        if not person:
+            continue
+        known = known_before(ledger,person,plan.ch)
+        acquired = {r["field"]:r["ch"] for r in ledger.changes if r["kind"]=="knowledge"
+                    and r["subject"]==cid and r["after"] and r["ch"]<plan.ch}
+        for key in keys:
+            state = "未登记知情"
+            if key in known:
+                state = f"第{acquired[key]}章获知" if key in acquired else "已知，获知章未记"
+            lines.append(f"{person.name} · {key} · 证据见第{ledger.evidence[key].chapter}章 · {state}")
+    return (["章初知情核对。未登记不等于不知情，核对首次使用前的目击、转述或推断。"]+lines
+            if lines else [])
+
+
 def character_updates(ledger, ch, row, previous, cast):
     cid = row["char_id"]
     if previous and previous.last_updated_ch > ch:

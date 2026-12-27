@@ -369,8 +369,23 @@ class ChapterPlan:
     scene_signature: dict[str, str] = field(default_factory=dict)
     status: str = "planned"  # planned | drafted | settled | stale
 
+    order_checks: list[list[str]] = field(default_factory=list)
+
     def validate(self) -> list[str]:
         errors: list[str] = []
+        if not isinstance(self.order_checks,list) or len(self.order_checks)>12:
+            errors.append("因果顺序最多 12 组")
+        else:
+            for pair in self.order_checks:
+                if (not isinstance(pair,list) or len(pair)!=2 or
+                        not all(isinstance(x,str) and len(x.split("|"))<=5 for x in pair)):
+                    errors.append("每组应为两个事件，每个事件最多五种写法")
+                    continue
+                first,second = (x.split("|") for x in pair)
+                if (any(not 2<=len(x)<=40 or x!=x.strip() or len(x.splitlines())!=1
+                        for x in first+second)
+                        or any(a in b or b in a for a in first for b in second)):
+                    errors.append("每种写法应为 2–40 字，前后事件的短语不能互相包含")
         if self.autonomy_level is not None and self.autonomy_level not in range(1, 5):
             errors.append("Invalid autonomy level")
         if self.ch < 1:
@@ -408,6 +423,7 @@ class ChapterPlan:
             evidence_refs=list(data.get("evidence_refs", [])),
             rule_refs=list(data.get("rule_refs", [])),
             scene_signature=dict(data.get("scene_signature", {})),
+            order_checks=data.get("order_checks", []),
             mode=str(data.get("mode", PlanningMode.USER_GUIDED.value)),
             target_min_cjk=int(data.get("target_min_cjk", 2400)),
             target_max_cjk=int(data.get("target_max_cjk", 2850)),

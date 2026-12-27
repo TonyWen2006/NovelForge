@@ -49,6 +49,14 @@ class Workflow(unittest.TestCase):
         rev = self.send(self.url)["ledger"]["revision"]
         return self.send(self.url+"/workflow",op=op,ch=ch,revision=rev,**data)
 
+    def test_bad_order_is_not_saved(self):
+        for order in ["亮印","印章 → 旧印章","看图 → 亮印 → 收据","看图| → 亮印","看图|旧印 → 旧印章",123]:
+            with self.assertRaises(ValueError):
+                self.go("outline",ch=2,order=order,**self.plan)
+        self.go("outline",ch=2,order="出示图样 → 亮印",**self.plan)
+        self.assertEqual(self.send(self.url)["ledger"]["chapter_plans"]["2"]["order_checks"],
+                         [["出示图样","亮印"]])
+
     def test_repair_uses_saved_body_and_bounds(self):
         for version,(size,hint) in enumerate([(2,"净增 4–118 字"),(125,"净删 5–119 字"),(100,"保持篇幅")],2):
             draft="第四章 标题\n"+"雨"*size+"，123。"

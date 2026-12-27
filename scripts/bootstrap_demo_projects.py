@@ -323,6 +323,7 @@ def bootstrap_all() -> None:
                 foreshadowing_refs=["F-01"],
             ),
         ],
+        order_checks=[["临摹图|两道短杠", "硬木印章|半枚印章"]],
         detail_budget={"investigation": 50, "dialogue": 35, "atmosphere": 15},
         emotion={"start": -1, "peak": 2, "end": -2},
         hook={"type": "deadline", "text": "旧徒声称今晚十点前有人会来取走林伯庸留下的最后一只木匣"},

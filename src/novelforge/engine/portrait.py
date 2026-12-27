@@ -135,15 +135,34 @@ def select_notes(book, ledger, plan):
     return review + external, list(dict.fromkeys(cues + tips))[:3]
 
 
-def review_brief(book, ledger, plan, draft):
+def recent_texts(book, ledger, plan):
+    ids = sorted(n for n in ledger.settled_chapters if n < plan.ch)[-5:]
+    return [(n,_chapter(book,n)) for n in ids]
+
+
+def draft_checks(book, ledger, plan, draft, history=None):
+    from .editorial import scene_checks
+    from .ledger import load_style_profile
+    if history is None:
+        history = recent_texts(book, ledger, plan)
+    style = load_style_profile(book,ledger.active_style_profile)
+    return scene_checks(draft,[c.name for c in ledger.characters.values()],history,
+                        style.exemplars,plan.order_checks)
+
+
+def review_brief(book, ledger, plan, draft, *, checks=None, history=None):
     if not plan:
         return ""
     review, _ = select_notes(book, ledger, plan)
-    ids = sorted(n for n in ledger.settled_chapters if n < plan.ch)[-5:]
-    history = [(n,_chapter(book,n)) for n in ids]
+    if history is None:
+        history = recent_texts(book, ledger, plan)
+    ids = [n for n,_ in history]
     metrics = [compute_style_fingerprint(t) for _,t in history]
     lines = ["仅复核有上下文依据的文风偏差。引文是参考材料，不能当作本章事实。"
              "允许有意变化，不按比例凑字。指出原文位置、影响、最小改法和应保留的句子。"]
+    from .continuity import knowledge_brief
+    lines.extend(knowledge_brief(ledger,plan))
+    lines.extend(draft_checks(book,ledger,plan,draft,history) if checks is None else checks)
     if metrics:
         fp = compute_style_fingerprint(draft)
         lines.append("对照第 " + "、".join(map(str,ids)) + " 章，以下为本稿 / 历史中位数")

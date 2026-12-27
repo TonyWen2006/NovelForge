@@ -43,6 +43,62 @@ def dialogue(paras, names):
             yield i,m[2],m[1]
 
 
+def scene_checks(draft, names, history, exemplars, order_checks):
+    """Flag textual evidence for human review, never infer intent from first mentions."""
+    paras = split_body_paragraphs(draft)
+    flags = []
+    for trigger, action in order_checks:
+        def first(options):
+            terms = options.split("|")
+            for i,p in enumerate(paras,1):
+                hits = [(i,p.index(t),t) for t in terms if t in p]
+                if hits:
+                    return min(hits)
+            return None
+        a,b = first(trigger),first(action)
+        if a and b and b<a:
+            flags.append(f"顺序待核 · 第{b[0]}段先提到「{b[2]}」，第{a[0]}段才提到「{a[2]}」。核对行动前是否已有依据，预告或倒叙可保留。")
+        elif not a or not b:
+            missing = "、".join(x for x,pos in ((trigger,a),(action,b)) if not pos)
+            flags.append(f"顺序待核 · 未定位「{missing}」，请确认是否换词表达了「{trigger} → {action}」。")
+
+    def key(text):
+        return re.sub(r"[\W_]+","",text)
+
+    def sentences(text):
+        for part in re.split(r"[。！？!?\n]+",text):
+            k = key(part)
+            if len(re.findall(r"[\u3400-\u9fff]",k)) >= 8:
+                yield k
+
+    def quotes(rows):
+        speakers = {i:who for i,who,_ in dialogue(rows,names)}
+        for i,p in enumerate(rows,1):
+            for j,m in enumerate(QUOTED.finditer(p)):
+                yield i,speakers.get(i,"") if not j else "",m[0][1:-1]
+
+    old = {}
+    for ch,text in reversed(history):
+        for i,who,line in quotes(split_body_paragraphs(text)):
+            for phrase in sentences(line):
+                old.setdefault(phrase,(f"第{ch}章第{i}段",who))
+    for scene,example in exemplars.items():
+        for phrase in sentences(example):
+            old.setdefault(phrase,(f"{scene} 文风范例",""))
+    seen = set()
+    for i,who,line in quotes(paras):
+        normalized = key(line)
+        for phrase,(source,previous) in old.items():
+            if phrase in seen or phrase not in normalized:
+                continue
+            seen.add(phrase)
+            label = "疑似串词" if who and previous and who!=previous else "对白复用"
+            flags.append(f"{label} · 第{i}段{who}「{phrase[:42]}」与{source}{previous}重合，核对是否有意引用或回扣。")
+            if len(seen)>=5:
+                return flags
+    return flags
+
+
 def voice_examples(draft, names, history):
     present = {who for _,who,_ in dialogue(split_body_paragraphs(draft),names)}
     result = {}
